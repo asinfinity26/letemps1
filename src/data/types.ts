@@ -1,0 +1,145 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+export type UserRole = 'visiteur' | 'lecteur' | 'administrateur';
+
+export type SubscriptionStatus = 'none' | 'active' | 'expired' | 'pending';
+
+export type ArticleStatus = 'published' | 'draft' | 'pending_review' | 'unpublished' | 'archived';
+
+export type CommentStatus = 'pending' | 'approved' | 'rejected';
+
+export type PaymentProviderName =
+  | 'Orange Money'
+  | 'MTN Mobile Money'
+  | 'Wave'
+  | 'PayPal'
+  | 'Apple Pay'
+  | 'Carte bancaire';
+
+export type TransactionStatus = 'succeeded' | 'failed';
+
+export interface UserAccount {
+  id: string;
+  uid?: string | null;
+  firstName: string;
+  lastName: string;
+  name: string;
+  email: string;
+  password: string;
+  role: Exclude<UserRole, 'visiteur'>;
+  subscriptionStatus: SubscriptionStatus;
+  planId?: string;
+  planName?: string;
+  startDate?: string;
+  endDate?: string;
+  paymentMethod?: PaymentProviderName | string;
+  phone?: string;
+  purchasedArticleIds?: string[];
+  bookmarks?: string[];
+  history?: string[];
+  createdAt: string;
+}
+
+export interface GuestAccess {
+  id: string;
+  guestToken: string;
+  pseudo: string;
+  phone: string;
+  purchasedArticleIds: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Journalist {
+  id: string;
+  name: string;
+  role: string;
+  email: string;
+  bio: string;
+  avatar: string;
+  active: boolean;
+  joinedAt: string;
+}
+
+export interface CategoryItem {
+  id: string;
+  slug: string;
+  name: string;
+  color: string;
+  description: string;
+}
+
+export interface MediaItem {
+  id: string;
+  title: string;
+  url: string;
+  type: 'image' | 'video';
+  addedAt: string;
+  addedBy: string;
+}
+
+export interface CommentItem {
+  id: string;
+  articleId: string;
+  articleTitle: string;
+  author: string;
+  email?: string;
+  date: string;
+  text: string;
+  likes: number;
+  status: CommentStatus;
+}
+
+export interface SubscriptionOffer {
+  id: string;
+  level: string;
+  name: string;
+  priceAmount: number;
+  priceFormatted: string;
+  currency: string;
+  durationDays: number;
+  period: string;
+  description: string;
+  badge?: string;
+  popular?: boolean;
+  active: boolean;
+  features: string[];
+}
+
+export interface Transaction {
+  id: string;
+  reference: string;
+  userId: string;
+  userName: string;
+  userEmail: string;
+  accessType?: 'guest' | 'subscriber';
+  offerId: string;
+  offerName: string;
+  articleId?: string;
+  amount: number;
+  amountFcfa?: number;
+  currency: string;
+  provider: PaymentProviderName;
+  phone: string;
+  status: TransactionStatus;
+  failureReason?: string;
+  date: string;
+}
+
+export interface TeamActivity {
+  id: string;
+  actor: string;
+  action: string;
+  target: string;
+  timestamp: string;
+  type: 'article' | 'comment' | 'media' | 'subscriber' | 'category' | 'journalist' | 'offer' | 'payment';
+}
+
+export interface ToastMessage {
+  id: string;
+  message: string;
+  type: 'success' | 'error' | 'info';
+}

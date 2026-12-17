@@ -1,0 +1,153 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-serif: 'Playfair Display', Georgia, 'Times New Roman', serif;
+  --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --color-brand-royal: #277898;
+  --color-brand-royal-light: #358cae;
+  --color-brand-ink: #111315;
+  --color-brand-vapor: #e3e0d6;
+  --color-brand-teal: #0e7c7b;
+  --color-brand-brass: #9e7b3b;
+  --color-paper-light: #faf9f6;
+  --color-paper-warm: #f3f1ec;
+  --color-paper-dark: #0b0e14;
+  --color-surface-dark: #121722;
+}
+
+html {
+  scroll-behavior: smooth;
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+body {
+  font-family: var(--font-sans);
+  color: #111315;
+  background-color: #faf9f6;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+html.dark body {
+  background-color: #0b0e14;
+  color: #f4f2ed;
+  letter-spacing: 0.006em;
+}
+
+/* Balanced editorial headings */
+h1, h2, h3, .font-editorial {
+  text-wrap: balance;
+}
+
+/* Dark theme utility overrides for heritage classes */
+html.dark .text-brand-ink {
+  color: #f4f2ed;
+}
+
+html.dark .border-brand-ink {
+  border-color: #2b3344;
+}
+
+html.dark .border-brand-vapor {
+  border-color: #212735;
+}
+
+html.dark .bg-brand-ink {
+  background-color: #121722;
+}
+
+/* Editorial Drop Cap for long-form article prose */
+.editorial-dropcap > p:first-of-type::first-letter {
+  font-family: var(--font-serif);
+  float: left;
+  font-size: 3.6rem;
+  line-height: 0.85;
+  font-weight: 700;
+  padding-right: 0.65rem;
+  padding-top: 0.25rem;
+  color: #277898;
+}
+
+html.dark .editorial-dropcap > p:first-of-type::first-letter {
+  color: #53b4d8;
+}
+
+.editorial-prose p {
+  margin-bottom: 1.45em;
+  line-height: 1.8;
+}
+
+.editorial-prose h2,
+.editorial-prose h3 {
+  font-family: var(--font-serif);
+  font-weight: 700;
+  margin-top: 2em;
+  margin-bottom: 0.75em;
+  letter-spacing: -0.015em;
+}
+
+/* Refined unboxed editorial kicker */
+.editorial-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-family: var(--font-sans);
+  font-weight: 700;
+  font-size: 0.6875rem;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  line-height: 1;
+}
+
+/* Hairline border rule */
+.broadsheet-rule {
+  border-top: 1px solid #111315;
+}
+
+html.dark .broadsheet-rule {
+  border-top-color: #364155;
+}
+
+.broadsheet-double-rule {
+  border-top: 2px solid #111315;
+  border-bottom: 1px solid #d5d0c5;
+}
+
+html.dark .broadsheet-double-rule {
+  border-top-color: #46536b;
+  border-bottom-color: #232a38;
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #c8c3b8;
+  border-radius: 3px;
+}
+html.dark ::-webkit-scrollbar-thumb {
+  background: #334155;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

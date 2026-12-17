@@ -1,0 +1,415 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import { Article, INITIAL_ARTICLES, RUBRICS } from './mockData';
+import {
+  UserAccount,
+  Journalist,
+  CategoryItem,
+  MediaItem,
+  CommentItem,
+  SubscriptionOffer,
+  Transaction,
+  TeamActivity
+} from './types';
+
+export const SEED_USERS: UserAccount[] = [];
+
+export const SEED_JOURNALISTS: Journalist[] = [
+  {
+    id: 'j_1',
+    name: 'Aminata Touré',
+    role: 'Grand Reporter • Société & Éducation',
+    email: 'a.toure@letemps.ci',
+    bio: 'Spécialiste des questions sociales, éducatives et d’urbanisme à Abidjan depuis 8 ans.',
+    avatar: '/assets/aistudio/WhatsApp_Image_2026-10-27_at_10.24.10__1__4f5b94c6.jpeg',
+    active: true,
+    joinedAt: '2022-03-14'
+  },
+  {
+    id: 'j_2',
+    name: 'Mamadou Sanogo',
+    role: 'Chef de Rubrique Économie',
+    email: 'm.sanogo@letemps.ci',
+    bio: 'Analyste des filières agricoles, du secteur cacao et des finances publiques de l’UEMOA.',
+    avatar: '/assets/aistudio/WhatsApp_Image_2026-10-27_at_10.24.09__1__f23abd1e.jpeg',
+    active: true,
+    joinedAt: '2021-09-01'
+  },
+  {
+    id: 'j_3',
+    name: 'Konan Yao',
+    role: 'Rédacteur Politique & Régions',
+    email: 'k.yao@letemps.ci',
+    bio: 'Correspondant permanent couvrant les politiques agricoles et les grands chantiers régionaux.',
+    avatar: '/assets/aistudio/WhatsApp_Image_2026-10-25_at_11.20.14_32eb42ea.jpeg',
+    active: true,
+    joinedAt: '2023-01-10'
+  },
+  {
+    id: 'j_4',
+    name: 'Bakary Cissé',
+    role: 'Journaliste d’Investigation',
+    email: 'b.cisse@letemps.ci',
+    bio: 'Enquêtes de terrain sur les infrastructures, l’environnement et les dynamiques transfrontalières.',
+    avatar: '/assets/aistudio/WhatsApp_Image_2026-10-25_at_11.20.13_05393360.jpeg',
+    active: true,
+    joinedAt: '2020-11-05'
+  },
+  {
+    id: 'j_5',
+    name: 'Dr. Aïssata Koné',
+    role: 'Chroniqueuse Santé & Société',
+    email: 'a.kone@letemps.ci',
+    bio: 'Médecin de santé publique et chroniqueuse dédiée à la prévention et au bien-être.',
+    avatar: '/assets/aistudio/WhatsApp_Image_2026-10-27_at_10.35.09_2afba8df.jpeg',
+    active: true,
+    joinedAt: '2024-02-18'
+  },
+  {
+    id: 'j_6',
+    name: 'Rédaction Le Temps',
+    role: 'Desk Central & Dépêches',
+    email: 'redaction@letemps.ci',
+    bio: 'Équipe de permanence chargée du fil continu Le Temps 18h et des éditions spéciales.',
+    avatar: '/assets/aistudio/CRRRR2__1__ed472774.png',
+    active: true,
+    joinedAt: '2019-01-01'
+  }
+];
+
+export const SEED_CATEGORIES: CategoryItem[] = RUBRICS.filter(
+  r => r.section === 'Le Temps 18h'
+).map((r, idx) => ({
+  id: `cat_${idx + 1}`,
+  slug: r.slug,
+  name: r.name,
+  color: r.color,
+  description: `Dossiers, reportages et analyses de la rubrique ${r.name}.`
+}));
+
+const EXTRA_EDITORIAL_ARTICLES: Article[] = [
+  {
+    id: 'draft-1',
+    title: 'Port d’Abidjan : les nouveaux quais à conteneurs face au défi logistique régional',
+    excerpt: 'Analyse chiffrée des cadences portuaires et des projets de desserte ferroviaire vers l’hinterland ouest-africain.',
+    category: 'Économie',
+    author: 'Mamadou Sanogo',
+    image_url: '/assets/aistudio/WhatsApp_Image_2026-10-25_at_11.31.18_bb07d185.jpeg',
+    is_premium: true,
+    status: 'pending_review',
+    is_featured: false,
+    published_at: '2026-10-27T15:10:00',
+    views: 0,
+    content: '<p>Avec l’extension du deuxième terminal à conteneurs, le Port autonome d’Abidjan ambitionne de capter une part croissante du trafic en transit vers le Mali et le Burkina Faso.</p><p>Notre enquête détaille les investissements douaniers, le renouvellement des portiques automatisés et l’impact attendu sur les délais de dédouanement pour les importateurs ivoiriens.</p>'
+  },
+  {
+    id: 'draft-2',
+    title: 'Numérique à l’école : premier bilan des salles multimédias dans le District des Lacs',
+    excerpt: 'Plus de quarante collèges ruraux testent des tablettes éducatives hors ligne pour combler la fracture numérique.',
+    category: 'Société',
+    author: 'Aminata Touré',
+    image_url: '/assets/aistudio/WhatsApp_Image_2026-10-27_at_10.35.09__1__828452eb.jpeg',
+    is_premium: false,
+    status: 'draft',
+    is_featured: false,
+    published_at: '2026-10-27T14:20:00',
+    views: 0,
+    content: '<p>Dans plusieurs établissements secondaires de Yamoussoukro et Toumodi, l’intégration d’outils numériques autonomes transforme les cours de sciences et de mathématiques.</p><p>Les enseignants soulignent toutefois le besoin d’un plan de maintenance solaire pérenne.</p>'
+  },
+  {
+    id: 'draft-3',
+    title: 'Basket-ball ivoirien : la préparation stratégique des Éléphants pour les fenêtres FIBA',
+    excerpt: 'Entretien exclusif avec le staff technique sur le rajeunissement de l’effectif et les stages d’évaluation à Abidjan.',
+    category: 'Sport',
+    author: 'Konan Yao',
+    image_url: '/assets/aistudio/WhatsApp_Image_2026-10-27_at_10.24.10__2__6b637d03.jpeg',
+    is_premium: true,
+    status: 'pending_review',
+    is_featured: false,
+    published_at: '2026-10-27T12:45:00',
+    views: 0,
+    content: '<p>À quelques mois des prochaines échéances continentales, la sélection nationale masculine entame un nouveau cycle axé sur la défense collective et l’intégration des jeunes pousses du championnat local.</p>'
+  },
+  {
+    id: 'unpub-1',
+    title: 'Archive spéciale : retour sur la réforme fiscale des PME artisanales',
+    excerpt: 'Dossier archivé suite à la publication de la nouvelle loi de finances rectificative.',
+    category: 'Actualité',
+    author: 'Bakary Cissé',
+    image_url: '/assets/aistudio/WhatsApp_Image_2026-10-25_at_11.20.15_cd66436f.jpeg',
+    is_premium: false,
+    status: 'unpublished',
+    is_featured: false,
+    published_at: '2026-10-15T09:00:00',
+    views: 842,
+    content: '<p>Cet article a été retiré de la mise en ligne publique en attendant l’actualisation des barèmes fiscaux applicables au premier trimestre.</p>'
+  }
+];
+
+const PREMIUM_CONTENT_ENRICHMENTS: Record<string, string> = {
+  'act-4': '<p>Le tronçon routier Toro-Kinkéné-Kong constitue un jalon décisif pour la connectivité interrégionale dans le nord de la Côte d’Ivoire. Les usagers témoignent d’un gain de temps substantiel et d’un confort de circulation inédit.</p><p>Selon les données techniques recueillies par notre rédaction auprès de la maîtrise d’ouvrage, cet axe de 78 kilomètres intègre des ouvrages de drainage renforcés pour résister aux crues saisonnières et réduire de 45 % le coût du fret agricole vers les marchés de Korhogo et Bouaké.</p><p>Les coopératives de mangues et d’anacarde interrogées sur place estiment que les pertes post-récolte pourraient chuter dès la prochaine campagne grâce à l’arrivée plus rapide des camions frigorifiques.</p>',
+  'eco-1': '<p>Le ministère des Ressources animales et halieutiques a officialisé ce matin le déblocage de 700 millions de francs CFA au bénéfice des coopératives d’éleveurs affectées par les récentes sécheresses dans le septentrion ivoirien.</p><p>Ce plan d’urgence comprend des indemnisations directes, l’accès à des aliments pour bétail subventionnés et un accompagnement vétérinaire renforcé dans les zones pastorales de Ferkessédougou, Tengrela et Boundiali.</p><p>D’après notre analyse budgétaire détaillée, les versements s’effectueront par tranches trimestrielles via un registre biométrique validé avec les chambres régionales d’agriculture afin de garantir la traçabilité intégrale des fonds publics.</p>',
+  'eco-6': '<p>Les grands groupes agro-industriels installés dans la zone portuaire de San Pedro accélèrent la mise en service de nouvelles lignes de broyage de fèves pour porter la transformation locale au-delà de 45 % de la récolte nationale.</p><p>Ce virage industriel s’accompagne d’exigences strictes de traçabilité parcellaire et de rémunération directe des producteurs certifiés, analysées en profondeur dans notre dossier exclusif réservé aux abonnés.</p>',
+  'soc-5': '<p>À Abidjan, l’ouverture de centres d’accompagnement psychologique de proximité marque un tournant dans la prise en charge de la santé mentale, longtemps reléguée au second plan des priorités sanitaires.</p><p>Nos journalistes ont suivi pendant trois semaines le quotidien des équipes pluridisciplinaires de Yopougon et Treichville, révélant les défis de financement, la formation des travailleurs sociaux et l’essor des lignes d’écoute anonymes.</p>'
+};
+
+export const SEED_ARTICLES: Article[] = [
+  ...EXTRA_EDITORIAL_ARTICLES,
+  ...INITIAL_ARTICLES.map(art => ({
+    ...art,
+    content: PREMIUM_CONTENT_ENRICHMENTS[art.id] || art.content
+  }))
+];
+
+export const SEED_MEDIA: MediaItem[] = [
+  {
+    id: 'med_1',
+    title: 'À la Une — Opération Bagoué',
+    url: '/assets/aistudio/WhatsApp_Image_2026-10-27_at_10.24.09_7a5e07ea.jpeg',
+    type: 'image',
+    addedAt: '2026-10-27T08:00:00Z',
+    addedBy: 'Sarah M.'
+  },
+  {
+    id: 'med_2',
+    title: 'Élevage & Soutien rural',
+    url: '/assets/aistudio/WhatsApp_Image_2026-10-27_at_10.24.09__1__f23abd1e.jpeg',
+    type: 'image',
+    addedAt: '2026-10-27T07:30:00Z',
+    addedBy: 'Mamadou Sanogo'
+  },
+  {
+    id: 'med_3',
+    title: 'Distribution kits scolaires Abobo',
+    url: '/assets/aistudio/WhatsApp_Image_2026-10-27_at_10.24.10__1__4f5b94c6.jpeg',
+    type: 'image',
+    addedAt: '2026-10-26T13:50:00Z',
+    addedBy: 'Aminata Touré'
+  },
+  {
+    id: 'med_4',
+    title: 'Sport & Cahier Week-End',
+    url: '/assets/aistudio/WhatsApp_Image_2026-10-27_at_10.24.10__2__6b637d03.jpeg',
+    type: 'image',
+    addedAt: '2026-10-25T16:10:00Z',
+    addedBy: 'Konan Yao'
+  },
+  {
+    id: 'med_5',
+    title: 'Infrastructures routières Nord',
+    url: '/assets/aistudio/WhatsApp_Image_2026-10-25_at_11.20.13_05393360.jpeg',
+    type: 'image',
+    addedAt: '2026-10-24T15:00:00Z',
+    addedBy: 'Bakary Cissé'
+  },
+  {
+    id: 'med_6',
+    title: 'Filière cacao & coopératives',
+    url: '/assets/aistudio/WhatsApp_Image_2026-10-25_at_11.31.139_abdac5e0.jpeg',
+    type: 'image',
+    addedAt: '2026-10-24T11:20:00Z',
+    addedBy: 'Mamadou Sanogo'
+  },
+  {
+    id: 'med_7',
+    title: 'Agriculture vivrière nationale',
+    url: '/assets/aistudio/WhatsApp_Image_2026-10-25_at_11.20.14_32eb42ea.jpeg',
+    type: 'image',
+    addedAt: '2026-10-23T10:40:00Z',
+    addedBy: 'Konan Yao'
+  },
+  {
+    id: 'med_8',
+    title: 'Santé & Société Abidjan',
+    url: '/assets/aistudio/WhatsApp_Image_2026-10-27_at_10.35.09_2afba8df.jpeg',
+    type: 'image',
+    addedAt: '2026-10-22T09:15:00Z',
+    addedBy: 'Dr. Aïssata Koné'
+  },
+  {
+    id: 'med_9',
+    title: 'Reportage Vidéo — Bagoué',
+    url: 'https://www.youtube.com/watch?v=ePYghfDPMIw',
+    type: 'video',
+    addedAt: '2026-10-27T08:15:00Z',
+    addedBy: 'Sarah M.'
+  },
+  {
+    id: 'med_10',
+    title: 'C’mon Crush — Musique urbaine à Abidjan',
+    url: 'https://www.youtube.com/watch?v=q0Fcf5qbdjM',
+    type: 'video',
+    addedAt: '2026-10-25T19:00:00Z',
+    addedBy: 'Rédaction Le Temps'
+  }
+];
+
+export const SEED_COMMENTS: CommentItem[] = [
+  {
+    id: 'com_1',
+    articleId: 'act-1',
+    articleTitle: 'Orpaillage illégal : dix dragues détruites sur le fleuve Bagoué',
+    author: 'Moussa Coulibaly',
+    email: 'moussa.c@exemple.ci',
+    date: '27 octobre 2026 à 10:15',
+    text: 'Excellente initiative pour protéger nos rivières. Il faut maintenir la pression sur les sites clandestins.',
+    likes: 14,
+    status: 'approved'
+  },
+  {
+    id: 'com_2',
+    articleId: 'act-1',
+    articleTitle: 'Orpaillage illégal : dix dragues détruites sur le fleuve Bagoué',
+    author: 'Nadine Koffi',
+    email: 'nadine.k@exemple.ci',
+    date: '27 octobre 2026 à 11:42',
+    text: 'Les riverains attendent aussi un programme d’assainissement de l’eau potable dans les villages voisins.',
+    likes: 7,
+    status: 'approved'
+  },
+  {
+    id: 'com_3',
+    articleId: 'eco-1',
+    articleTitle: 'Élevage : 700 millions de FCFA annoncés pour indemniser des éleveurs sinistrés',
+    author: 'Seydou Ouattara',
+    email: 'seydou.o@exemple.ci',
+    date: '27 octobre 2026 à 12:30',
+    text: 'La transparence sur le registre des bénéficiaires sera déterminante pour que l’aide arrive aux vrais éleveurs.',
+    likes: 9,
+    status: 'approved'
+  },
+  {
+    id: 'com_4',
+    articleId: 'act-1',
+    articleTitle: 'Orpaillage illégal : dix dragues détruites sur le fleuve Bagoué',
+    author: 'Jean-Luc Zadi',
+    email: 'jl.zadi@exemple.ci',
+    date: '27 octobre 2026 à 14:05',
+    text: 'Est-ce qu’un suivi par satellite est prévu pour empêcher la réinstallation des dragues la nuit ?',
+    likes: 0,
+    status: 'pending'
+  },
+  {
+    id: 'com_5',
+    articleId: 'act-4',
+    articleTitle: 'Infrastructures routières : mise en service du tronçon Toro-Kinkéné-Kong',
+    author: 'Fatoumata Bamba',
+    email: 'fatou.b@exemple.ci',
+    date: '27 octobre 2026 à 14:48',
+    text: 'Très bonne nouvelle pour le transport des produits vivriers entre Kong et Korhogo !',
+    likes: 0,
+    status: 'pending'
+  },
+  {
+    id: 'com_6',
+    articleId: 'soc-1',
+    articleTitle: 'Santé mentale : briser les tabous et renforcer la prise en charge en Côte d’Ivoire',
+    author: 'Dr. Brice Kouassi',
+    email: 'b.kouassi@exemple.ci',
+    date: '27 octobre 2026 à 15:20',
+    text: 'Article nécessaire et documenté. La formation des médecins généralistes au dépistage précoce est essentielle.',
+    likes: 0,
+    status: 'pending'
+  },
+  {
+    id: 'com_7',
+    articleId: 'act-2',
+    articleTitle: 'Éducation : 390 kits scolaires offerts à des élèves d’Abobo',
+    author: 'Compte Promo',
+    email: 'promo@spam.ci',
+    date: '26 octobre 2026 à 18:10',
+    text: 'Cliquez sur ce lien pour gagner un smartphone gratuit maintenant !!!',
+    likes: 0,
+    status: 'rejected'
+  }
+];
+
+// Les 3 offres officielles : 1 200 FCFA (Hebdo) / 4 000 FCFA (Mensuel) / 10 000 FCFA (Commercial)
+export const SEED_OFFERS: SubscriptionOffer[] = [
+  {
+    id: 'hebdo',
+    level: 'Niveau 3 • Flexibilité',
+    name: 'Abonnement Hebdomadaire',
+    priceAmount: 1200,
+    priceFormatted: '1 200',
+    currency: 'FCFA',
+    durationDays: 7,
+    period: 'par semaine (7 jours)',
+    description: 'Accès illimité aux articles réservés et au kiosque PDF pendant 7 jours.',
+    badge: 'Flexibilité',
+    popular: false,
+    active: true,
+    features: [
+      'Accès illimité à tous les articles pendant 7 jours',
+      'Zéro publicité pour un confort de lecture optimal',
+      'Téléchargement quotidien de l’édition PDF',
+      'Accès aux archives récentes du journal'
+    ]
+  },
+  {
+    id: 'mensuel',
+    level: 'Niveau 3 • Standard',
+    name: 'Abonnement Mensuel',
+    priceAmount: 4000,
+    priceFormatted: '4 000',
+    currency: 'FCFA',
+    durationDays: 30,
+    period: 'par mois (30 jours)',
+    description: 'La formule préférée de nos lecteurs : accès complet, éditions PDF et synthèses.',
+    badge: 'Recommandé',
+    popular: true,
+    active: true,
+    features: [
+      'Accès illimité à l’intégralité des articles et enquêtes',
+      'Zéro publicité sur l’ensemble de vos appareils',
+      'Téléchargement quotidien de l’édition PDF dès 6h',
+      'Accès complet aux archives du journal Le Temps',
+      'Newsletter privée des abonnés avec synthèses exclusives'
+    ]
+  },
+  {
+    id: 'trimestriel',
+    level: 'Niveau 3 • Offre Commerciale',
+    name: 'Abonnement trimestriel',
+    priceAmount: 10000,
+    priceFormatted: '10 000',
+    currency: 'FCFA',
+    durationDays: 90,
+    period: 'pour 3 mois (90 jours)',
+    description: 'Formule trimestrielle & commerciale à tarif préférentiel avec archives illimitées et accès prioritaire.',
+    badge: 'Offre Commerciale',
+    popular: false,
+    active: true,
+    features: [
+      '3 mois d’accès illimité à tarif commercial avantageux',
+      'Tous les avantages de la formule mensuelle inclus',
+      'Zéro publicité & confort de lecture maximal',
+      'Kiosque PDF complet et archives illimitées',
+      'Accès prioritaire aux dossiers économiques et enquêtes'
+    ]
+  }
+];
+
+export const SEED_TRANSACTIONS: Transaction[] = [];
+
+export const SEED_ACTIVITIES: TeamActivity[] = [
+  {
+    id: 'actv_1',
+    actor: 'Mamadou Sanogo',
+    action: 'a soumis un article pour relecture',
+    target: 'Port d’Abidjan : les nouveaux quais à conteneurs',
+    timestamp: 'Il y a 10 min',
+    type: 'article'
+  },
+  {
+    id: 'actv_2',
+    actor: 'Aminata Touré',
+    action: 'a enregistré un brouillon',
+    target: 'Numérique à l’école dans le District des Lacs',
+    timestamp: 'Il y a 25 min',
+    type: 'article'
+  }
+];
