@@ -34,13 +34,16 @@ import {
   Send,
   Archive,
   Upload,
-  RefreshCw
+  RefreshCw,
+  Mail,
+  Database
 } from 'lucide-react';
 import { Article } from '../data/mockData';
 import {
   ArticleStatus,
   CategoryItem,
   CommentStatus,
+  ContactMessageStatus,
   Journalist,
   SubscriptionOffer,
   SubscriptionStatus
@@ -63,6 +66,7 @@ type AdminTab =
   | 'media'
   | 'journalists'
   | 'comments'
+  | 'contact'
   | 'subscribers'
   | 'offers'
   | 'transactions';
@@ -146,6 +150,8 @@ export function AdminDashboardView({ onNavigate, onSelectArticle }: AdminDashboa
     offers,
     transactions,
     activities,
+    contactMessages,
+    isSyncingCloud,
     addArticle,
     updateArticle,
     deleteArticle,
@@ -163,6 +169,9 @@ export function AdminDashboardView({ onNavigate, onSelectArticle }: AdminDashboa
     deleteComment,
     updateSubscriberStatus,
     updateOffer,
+    updateContactMessageStatus,
+    deleteContactMessage,
+    syncAllDataToCloud,
     logout,
     addToast
   } = useNewsStore();
@@ -247,6 +256,9 @@ export function AdminDashboardView({ onNavigate, onSelectArticle }: AdminDashboa
   // Transactions filter
   const [txStatusFilter, setTxStatusFilter] = useState<'all' | 'succeeded' | 'failed'>('all');
   const [txProviderFilter, setTxProviderFilter] = useState<string>('all');
+
+  // Contact messages filter
+  const [contactFilter, setContactFilter] = useState<'all' | ContactMessageStatus>('all');
 
   // Dynamic KPIs computed strictly from central store
   const stats = useMemo(() => {
@@ -485,6 +497,25 @@ export function AdminDashboardView({ onNavigate, onSelectArticle }: AdminDashboa
     });
   }, [transactions, txStatusFilter, txProviderFilter, globalSearch]);
 
+  const unreadContactCount = useMemo(
+    () => contactMessages.filter(m => m.status === 'new').length,
+    [contactMessages]
+  );
+
+  const filteredContactMessages = useMemo(() => {
+    const q = globalSearch.trim().toLowerCase();
+    return contactMessages.filter(m => {
+      const matchStatus = contactFilter === 'all' || m.status === contactFilter;
+      const matchSearch =
+        !q ||
+        m.name.toLowerCase().includes(q) ||
+        m.contactInfo.toLowerCase().includes(q) ||
+        m.subject.toLowerCase().includes(q) ||
+        m.message.toLowerCase().includes(q);
+      return matchStatus && matchSearch;
+    });
+  }, [contactMessages, contactFilter, globalSearch]);
+
   const navItems: { id: AdminTab; label: string; icon: React.ReactNode; badge?: number }[] = [
     { id: 'overview', label: 'Tableau de bord', icon: <LayoutDashboard className="w-4 h-4" /> },
     { id: 'articles', label: 'Articles', icon: <FileText className="w-4 h-4" />, badge: stats.pendingReviewCount || undefined },
@@ -493,6 +524,7 @@ export function AdminDashboardView({ onNavigate, onSelectArticle }: AdminDashboa
     { id: 'media', label: 'Médias', icon: <ImageIcon className="w-4 h-4" /> },
     { id: 'journalists', label: 'Journalistes', icon: <Users className="w-4 h-4" /> },
     { id: 'comments', label: 'Commentaires', icon: <MessageSquare className="w-4 h-4" />, badge: stats.pendingComments || undefined },
+    { id: 'contact', label: 'Messages Contact', icon: <Mail className="w-4 h-4" />, badge: unreadContactCount || undefined },
     { id: 'subscribers', label: 'Abonnés & Lecteurs', icon: <CreditCard className="w-4 h-4" /> },
     { id: 'offers', label: 'Offres', icon: <Tag className="w-4 h-4" /> },
     { id: 'transactions', label: 'Transactions', icon: <Receipt className="w-4 h-4" /> }
@@ -721,14 +753,26 @@ export function AdminDashboardView({ onNavigate, onSelectArticle }: AdminDashboa
                     Statistiques calculées en temps réel depuis les données éditoriales.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={openNewArticleModal}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-sm bg-[#277898] hover:bg-[#1e5f78] text-white text-xs font-bold uppercase tracking-wider transition cursor-pointer self-start sm:self-auto"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Nouvel article</span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                  <button
+                    type="button"
+                    disabled={isSyncingCloud}
+                    onClick={() => void syncAllDataToCloud()}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-sm border border-[#277898] text-[#277898] dark:text-[#5cc2e6] hover:bg-[#277898]/10 disabled:opacity-60 text-xs font-bold uppercase tracking-wider transition cursor-pointer"
+                    title="Enregistrer tous les articles, catégories, offres, médias et journalistes dans Firestore"
+                  >
+                    <Database className="w-3.5 h-3.5" />
+                    <span>{isSyncingCloud ? 'Synchronisation...' : 'Sync Base Cloud'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={openNewArticleModal}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-sm bg-[#277898] hover:bg-[#1e5f78] text-white text-xs font-bold uppercase tracking-wider transition cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Nouvel article</span>
+                  </button>
+                </div>
               </div>
 
               {/* Grille des cartes statistiques dynamiques */}
@@ -1896,6 +1940,138 @@ export function AdminDashboardView({ onNavigate, onSelectArticle }: AdminDashboa
                   </table>
                 </div>
               </div>
+            </div>
+          )}
+
+          {/* ============================================================== */}
+          {/* ONGLET : MESSAGES CONTACT                                      */}
+          {/* ============================================================== */}
+          {activeTab === 'contact' && (
+            <div className="space-y-4">
+              <div className="px-3 sm:px-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h1 className="font-serif text-2xl font-bold text-[#111315] dark:text-[#f4f2ed]">
+                    Messages Contact ({filteredContactMessages.length})
+                  </h1>
+                  <p className="text-xs text-[#525866] dark:text-[#9ea7b8]">
+                    Messages reçus depuis la page Contact du journal (rédaction, abonnements, droits de réponse).
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      { id: 'all', label: 'Tous' },
+                      { id: 'new', label: `Nouveaux (${unreadContactCount})` },
+                      { id: 'read', label: 'Lus' },
+                      { id: 'archived', label: 'Archivés' }
+                    ] as const
+                  ).map(tab => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setContactFilter(tab.id)}
+                      className={`px-3 py-1.5 rounded-sm text-xs font-bold cursor-pointer transition ${
+                        contactFilter === tab.id
+                          ? 'bg-[#277898] text-white'
+                          : 'bg-white dark:bg-[#121722] border border-black/10 dark:border-white/10 text-[#525866] dark:text-[#9ea7b8] hover:text-[#111315] dark:hover:text-white'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {filteredContactMessages.length === 0 ? (
+                <div className="bg-white dark:bg-[#121722] border-y sm:border border-black/10 dark:border-white/10 rounded-none sm:rounded-sm p-8 text-center text-xs text-[#525866] dark:text-[#9ea7b8]">
+                  Aucun message dans cette vue pour le moment.
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {filteredContactMessages.map(msg => (
+                    <div
+                      key={msg.id}
+                      className="bg-white dark:bg-[#121722] border-y sm:border border-black/10 dark:border-white/10 rounded-none sm:rounded-sm p-4 space-y-2.5"
+                    >
+                      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+                        <div className="space-y-0.5">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-bold text-sm text-[#111315] dark:text-[#f4f2ed]">
+                              {msg.name}
+                            </span>
+                            <span
+                              className={`px-2 py-0.5 rounded-sm text-[10px] font-bold uppercase ${
+                                msg.status === 'new'
+                                  ? 'bg-[#277898]/15 text-[#277898] dark:text-[#5cc2e6]'
+                                  : msg.status === 'read'
+                                  ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300'
+                                  : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+                              }`}
+                            >
+                              {msg.status === 'new'
+                                ? 'Nouveau'
+                                : msg.status === 'read'
+                                ? 'Lu'
+                                : 'Archivé'}
+                            </span>
+                            <span className="text-[11px] font-semibold text-[#277898] dark:text-[#5cc2e6]">
+                              {msg.subject}
+                            </span>
+                          </div>
+                          <div className="text-xs text-[#525866] dark:text-[#9ea7b8]">
+                            Coordonnées : <strong className="text-[#111315] dark:text-[#f4f2ed]">{msg.contactInfo}</strong> · {formatDateTimeFr(msg.createdAt)}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {msg.status !== 'read' && (
+                            <button
+                              type="button"
+                              onClick={() => void updateContactMessageStatus(msg.id, 'read')}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-sm bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer"
+                            >
+                              <Check className="w-3 h-3" />
+                              <span>Marquer lu</span>
+                            </button>
+                          )}
+                          {msg.status !== 'archived' && (
+                            <button
+                              type="button"
+                              onClick={() => void updateContactMessageStatus(msg.id, 'archived')}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-sm border border-black/15 dark:border-white/15 text-[#525866] dark:text-[#9ea7b8] hover:bg-[#f3f1ec] dark:hover:bg-white/5 text-[11px] font-bold cursor-pointer"
+                            >
+                              <Archive className="w-3 h-3" />
+                              <span>Archiver</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setConfirmState({
+                                open: true,
+                                title: 'Supprimer ce message ?',
+                                message: `Le message de ${msg.name} sera supprimé définitivement.`,
+                                onConfirm: () => {
+                                  void deleteContactMessage(msg.id);
+                                  setConfirmState(prev => ({ ...prev, open: false }));
+                                }
+                              })
+                            }
+                            className="p-1.5 rounded-sm text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer"
+                            title="Supprimer le message"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+
+                      <p className="text-xs text-[#2c313a] dark:text-[#d0d5df] leading-relaxed whitespace-pre-line bg-[#faf9f6] dark:bg-[#0d111a] p-3 rounded-sm border border-black/[0.06] dark:border-white/[0.06]">
+                        {msg.message}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 

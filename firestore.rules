@@ -50,6 +50,12 @@ service cloud.firestore {
         (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 128));
     }
 
+    function isValidUrlList(arr, maxLen) {
+      return arr is list &&
+        arr.size() <= maxLen &&
+        (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 1000));
+    }
+
     // ------------------------------------------------------------------
     // Validation Blueprints (Anti-Update-Gap)
     // ------------------------------------------------------------------
@@ -60,7 +66,8 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'id', 'title', 'excerpt', 'category', 'author', 'image_url', 'youtube_url',
-          'is_premium', 'status', 'is_featured', 'published_at', 'views', 'content', 'updatedAt'
+          'is_premium', 'status', 'is_featured', 'published_at', 'views', 'content',
+          'sourcePlatform', 'sourceExternalId', 'sourceUrl', 'gallery_images', 'updatedAt'
         ]) &&
         isValidId(data.id) &&
         data.title is string && data.title.size() >= 3 && data.title.size() <= 300 &&
@@ -75,6 +82,10 @@ service cloud.firestore {
         data.published_at is string && data.published_at.size() >= 4 && data.published_at.size() <= 64 &&
         data.views is int && data.views >= 0 &&
         data.content is string && data.content.size() <= 100000 &&
+        (!('sourcePlatform' in data) || (data.sourcePlatform is string && data.sourcePlatform == 'facebook')) &&
+        (!('sourceExternalId' in data) || (data.sourceExternalId is string && data.sourceExternalId.size() <= 200)) &&
+        (!('sourceUrl' in data) || (data.sourceUrl is string && data.sourceUrl.size() <= 1000)) &&
+        (!('gallery_images' in data) || isValidUrlList(data.gallery_images, 12)) &&
         (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
 
@@ -237,8 +248,25 @@ service cloud.firestore {
         data.grantedAt is timestamp;
     }
 
+    function isValidContactMessage(data) {
+      return data.keys().hasAll([
+          'id', 'ownerUid', 'name', 'contactInfo', 'subject', 'message', 'status', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerUid', 'name', 'contactInfo', 'subject', 'message', 'status', 'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.ownerUid) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 160 &&
+        data.contactInfo is string && data.contactInfo.size() >= 3 && data.contactInfo.size() <= 200 &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 160 &&
+        data.message is string && data.message.size() >= 5 && data.message.size() <= 4000 &&
+        data.status is string && data.status in ['new', 'read', 'archived'] &&
+        data.createdAt is timestamp;
+    }
+
     // ------------------------------------------------------------------
-    // Collection Match Blocks (Exhaustive for all 10 Blueprint Paths)
+    // Collection Match Blocks (Exhaustive for all 11 Blueprint Paths)
     // ------------------------------------------------------------------
 
     // 1. Articles (Public published catalog, admin write)
@@ -414,6 +442,33 @@ service cloud.firestore {
       allow create: if isAdmin() && isValidId(uid) && isValidAdminMember(incoming()) && incoming().uid == uid && incoming().grantedAt == request.time;
       allow update: if isAdmin() && isValidId(uid) && isValidAdminMember(incoming()) && incoming().uid == existing().uid;
       allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    // 11. Contact Messages (Strict PII Isolation: Owner or Admin only; Verified user create as new)
+    match /contact_messages/{messageId} {
+      allow get: if isValidId(messageId) && (
+        (isVerifiedUser() && resource.data.ownerUid == request.auth.uid) ||
+        isAdmin()
+      );
+      allow list: if isVerifiedUser() && (
+        resource.data.ownerUid == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isVerifiedUser() &&
+        isValidId(messageId) &&
+        isValidContactMessage(incoming()) &&
+        incoming().id == messageId &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().status == 'new' &&
+        incoming().createdAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(messageId) &&
+        isValidContactMessage(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow delete: if isAdmin() && isValidId(messageId);
     }
   }
 }

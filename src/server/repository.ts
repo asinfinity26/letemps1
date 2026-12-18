@@ -10,6 +10,7 @@ import type { Article } from '../data/mockData.ts';
 import type {
   CategoryItem,
   CommentItem,
+  ContactMessage,
   FacebookSyncConfig,
   GuestAccess,
   Journalist,
@@ -29,14 +30,16 @@ import {
   SEED_MEDIA,
   SEED_OFFERS,
   SEED_TRANSACTIONS,
-  SEED_USERS
+  SEED_USERS,
+  normalizeOfferCopy,
+  normalizeSubscriptionLabel
 } from '../data/demoSeed.ts';
 
 export interface StoredUserRecord extends Omit<UserAccount, 'password'> {
   passwordHash: string;
 }
 
-export const CURRENT_SEED_VERSION = 2;
+export const CURRENT_SEED_VERSION = 3;
 
 export interface PersistedDatabase {
   seedVersion?: number;
@@ -50,6 +53,7 @@ export interface PersistedDatabase {
   offers: SubscriptionOffer[];
   transactions: Transaction[];
   activities: TeamActivity[];
+  contactMessages: ContactMessage[];
   facebookSync: FacebookSyncConfig;
 }
 
@@ -120,6 +124,7 @@ function createInitialDatabase(): PersistedDatabase {
     offers: SEED_OFFERS.map(o => ({ ...o, features: [...o.features] })),
     transactions: SEED_TRANSACTIONS.map(t => ({ ...t })),
     activities: SEED_ACTIVITIES.map(a => ({ ...a })),
+    contactMessages: [],
     facebookSync: createDefaultFacebookSyncConfig()
   };
 }
@@ -158,18 +163,34 @@ export class FileRepository {
           }
         }
 
+        const loadedOffers =
+          Array.isArray(parsed.offers) && parsed.offers.length > 0 ? parsed.offers : defaults.offers;
+        const normalizedOffers = loadedOffers.map(normalizeOfferCopy);
+        const loadedUsers = Array.isArray(parsed.users) ? parsed.users : defaults.users;
+        const normalizedUsers = loadedUsers.map(u =>
+          u.planName ? { ...u, planName: normalizeSubscriptionLabel(u.planName) } : u
+        );
+        const loadedTransactions = Array.isArray(parsed.transactions)
+          ? parsed.transactions
+          : defaults.transactions;
+        const normalizedTransactions = loadedTransactions.map(tx => ({
+          ...tx,
+          offerName: normalizeSubscriptionLabel(tx.offerName)
+        }));
+
         this.state = {
           seedVersion: CURRENT_SEED_VERSION,
           articles,
-          users: Array.isArray(parsed.users) ? parsed.users : defaults.users,
+          users: normalizedUsers,
           guestAccesses: Array.isArray(parsed.guestAccesses) ? parsed.guestAccesses : [],
           journalists: Array.isArray(parsed.journalists) && parsed.journalists.length > 0 ? parsed.journalists : defaults.journalists,
           categories: Array.isArray(parsed.categories) && parsed.categories.length > 0 ? parsed.categories : defaults.categories,
           media,
           comments: Array.isArray(parsed.comments) ? parsed.comments : defaults.comments,
-          offers: Array.isArray(parsed.offers) && parsed.offers.length > 0 ? parsed.offers : defaults.offers,
-          transactions: Array.isArray(parsed.transactions) ? parsed.transactions : defaults.transactions,
+          offers: normalizedOffers,
+          transactions: normalizedTransactions,
           activities: Array.isArray(parsed.activities) ? parsed.activities : defaults.activities,
+          contactMessages: Array.isArray(parsed.contactMessages) ? parsed.contactMessages : [],
           facebookSync: parsed.facebookSync
             ? {
                 ...createDefaultFacebookSyncConfig(),

@@ -87,3 +87,12 @@ test('Dirty Dozen #9 & #12: blocks poisoned IDs and comment auto-approval', () =
   assert.match(rulesContent, /incoming\(\)\.status == 'pending'/);
   assert.match(rulesContent, /incoming\(\)\.createdAt == request\.time/);
 });
+
+test('Contact messages enforce PII isolation, new status on create, and admin-only status transitions', () => {
+  assert.match(rulesContent, /match \/contact_messages\/\{messageId\}/);
+  assert.match(rulesContent, /incoming\(\)\.status == 'new'/);
+  assert.match(rulesContent, /incoming\(\)\.diff\(existing\(\)\)\.affectedKeys\(\)\.hasOnly\(\['status'\]\)/);
+  assert.match(rulesContent, /isValidUrlList\(data\.gallery_images, 12\)/);
+  assert.match(rulesContent, /data\.sourcePlatform == 'facebook'/);
+});
+

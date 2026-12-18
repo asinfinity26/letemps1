@@ -10,6 +10,8 @@ import {
   CategoryItem,
   CommentItem,
   CommentStatus,
+  ContactMessage,
+  ContactMessageStatus,
   FacebookLinkPreview,
   FacebookQuickImportPayload,
   FacebookSyncConfig,
@@ -35,7 +37,8 @@ import {
   SEED_MEDIA,
   SEED_OFFERS,
   SEED_TRANSACTIONS,
-  SEED_USERS
+  SEED_USERS,
+  normalizeOfferCopy
 } from './demoSeed';
 import {
   SINGLE_ARTICLE_PRICE,
@@ -46,11 +49,28 @@ import {
 } from './currency';
 import { auth, signInWithGoogle, logOutFirebase } from '../lib/firebase';
 import {
+  type CloudCatalogSeedSummary,
+  deleteAdminArticleInFirestore,
+  deleteAdminCategoryInFirestore,
+  deleteAdminContactMessageInFirestore,
+  deleteAdminJournalistInFirestore,
+  deleteAdminMediaInFirestore,
+  deleteCommentInFirestore,
+  fetchAdminWorkspaceFromFirestore,
   fetchPublicCatalogFromFirestore,
+  recordAdminActivityInFirestore,
   recordAuthenticatedPaymentInFirestore,
+  seedCatalogToFirestore,
+  submitCommentToFirestore,
+  submitContactMessageToFirestore,
   syncAdminArticleToFirestore,
+  syncAdminCategoryToFirestore,
+  syncAdminCommentToFirestore,
+  syncAdminJournalistToFirestore,
+  syncAdminMediaToFirestore,
   syncAdminOfferToFirestore,
-  syncAuthenticatedUserProfileToFirestore
+  syncAuthenticatedUserProfileToFirestore,
+  updateAdminContactMessageStatusInFirestore
 } from '../lib/firestoreSync';
 
 export {
@@ -115,9 +135,11 @@ interface NewsStoreContextValue {
   offers: SubscriptionOffer[];
   transactions: Transaction[];
   activities: TeamActivity[];
+  contactMessages: ContactMessage[];
   bookmarks: string[];
   history: string[];
   toasts: ToastMessage[];
+  isSyncingCloud: boolean;
 
   // Toast helpers
   addToast: (message: string, type?: ToastMessage['type']) => void;
@@ -222,6 +244,18 @@ interface NewsStoreContextValue {
   importFacebookPost: (
     payload: FacebookQuickImportPayload
   ) => Promise<{ ok: boolean; summary: FacebookSyncSummary; importedArticle?: Article }>;
+
+  // Contact Messages & Cloud Database Sync
+  submitContactMessage: (payload: {
+    name: string;
+    contactInfo: string;
+    subject: string;
+    message: string;
+  }) => Promise<{ ok: boolean; message?: ContactMessage; error?: string }>;
+  refreshContactMessages: () => Promise<void>;
+  updateContactMessageStatus: (id: string, status: ContactMessageStatus) => Promise<void>;
+  deleteContactMessage: (id: string) => Promise<void>;
+  syncAllDataToCloud: () => Promise<CloudCatalogSeedSummary>;
 }
 
 const NewsStoreContext = createContext<NewsStoreContextValue | null>(null);
@@ -252,6 +286,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [offers, setOffers] = useState<SubscriptionOffer[]>(SEED_OFFERS);
   const [transactions, setTransactions] = useState<Transaction[]>(SEED_TRANSACTIONS);
   const [activities, setActivities] = useState<TeamActivity[]>(SEED_ACTIVITIES);
+  const [contactMessages, setContactMessages] = useState<ContactMessage[]>([]);
+  const [isSyncingCloud, setIsSyncingCloud] = useState<boolean>(false);
   const [localBookmarks, setLocalBookmarks] = useState<string[]>(() =>
     readSessionStorage(SESSION_KEYS.BOOKMARKS, [])
   );
@@ -279,7 +315,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (Array.isArray(data.categories)) setCategories(data.categories);
       if (Array.isArray(data.media)) setMedia(data.media);
       if (Array.isArray(data.comments)) setComments(data.comments);
-      if (Array.isArray(data.offers)) setOffers(data.offers);
+      if (Array.isArray(data.offers)) setOffers(data.offers.map(normalizeOfferCopy));
       if (Array.isArray(data.transactions)) setTransactions(data.transactions);
       if (Array.isArray(data.activities)) setActivities(data.activities);
       if ('guestAccess' in data) {
@@ -297,10 +333,31 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           );
         });
       }
+      if (cloudCatalog.categories.length > 0) {
+        setCategories(prev => {
+          const map = new Map(prev.map(c => [c.id, c]));
+          cloudCatalog.categories.forEach(c => map.set(c.id, c));
+          return Array.from(map.values());
+        });
+      }
+      if (cloudCatalog.media.length > 0) {
+        setMedia(prev => {
+          const map = new Map(prev.map(m => [m.id, m]));
+          cloudCatalog.media.forEach(m => map.set(m.id, m));
+          return Array.from(map.values());
+        });
+      }
       if (cloudCatalog.offers.length > 0) {
         setOffers(prev => {
           const map = new Map(prev.map(o => [o.id, o]));
-          cloudCatalog.offers.forEach(o => map.set(o.id, o));
+          cloudCatalog.offers.forEach(o => map.set(o.id, normalizeOfferCopy(o)));
+          return Array.from(map.values());
+        });
+      }
+      if (cloudCatalog.comments.length > 0) {
+        setComments(prev => {
+          const map = new Map(prev.map(c => [c.id, c]));
+          cloudCatalog.comments.forEach(c => map.set(c.id, c));
           return Array.from(map.values());
         });
       }
@@ -377,8 +434,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         type
       };
       setActivities(prev => [entry, ...prev].slice(0, 30));
+      if (currentRole === 'administrateur') {
+        void recordAdminActivityInFirestore(entry);
+      }
     },
-    [currentUser, guestAccess]
+    [currentUser, guestAccess, currentRole]
   );
 
   // Auth
@@ -597,12 +657,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const next = currentBms.includes(id)
           ? currentBms.filter(item => item !== id)
           : [...currentBms, id];
-        setUsers(prev => prev.map(u => (u.id === currentUser.id ? { ...u, bookmarks: next } : u)));
+        const updatedUser = { ...currentUser, bookmarks: next };
+        setUsers(prev => prev.map(u => (u.id === currentUser.id ? updatedUser : u)));
         void fetch(`/api/users/${encodeURIComponent(currentUser.id)}/preferences`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ bookmarks: next })
         }).catch(() => {});
+        void syncAuthenticatedUserProfileToFirestore(updatedUser);
       } else {
         setLocalBookmarks(prev => (prev.includes(id) ? prev.filter(item => item !== id) : [...prev, id]));
       }
@@ -618,12 +680,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (currentUser) {
         const currentHist = currentUser.history ?? localHistory;
         const next = [id, ...currentHist.filter(item => item !== id)].slice(0, 20);
-        setUsers(prev => prev.map(u => (u.id === currentUser.id ? { ...u, history: next } : u)));
+        const updatedUser = { ...currentUser, history: next };
+        setUsers(prev => prev.map(u => (u.id === currentUser.id ? updatedUser : u)));
         void fetch(`/api/users/${encodeURIComponent(currentUser.id)}/preferences`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ history: next })
         }).catch(() => {});
+        void syncAuthenticatedUserProfileToFirestore(updatedUser);
       } else {
         setLocalHistory(prev => [id, ...prev.filter(item => item !== id)].slice(0, 20));
       }
@@ -673,6 +737,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           if (art.id !== id) return art;
           const next = { ...art, ...updated };
           pushActivity('a modifié l’article', next.title, 'article');
+          void syncAdminArticleToFirestore(next);
           return next;
         })
       );
@@ -694,6 +759,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         return prev.filter(art => art.id !== id);
       });
       void fetch(`/api/articles/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {});
+      void deleteAdminArticleInFirestore(id);
       addToast('Article supprimé.', 'info');
     },
     [pushActivity, addToast]
@@ -712,12 +778,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setArticles(prev =>
         prev.map(art => {
           if (art.id !== id) return art;
-          pushActivity(`a passé en statut « ${statusLabels[status]} »`, art.title, 'article');
-          return {
+          const next = {
             ...art,
             status,
             published_at: publishedAt || art.published_at
           };
+          pushActivity(`a passé en statut « ${statusLabels[status]} »`, art.title, 'article');
+          void syncAdminArticleToFirestore(next);
+          return next;
         })
       );
       void fetch(`/api/articles/${encodeURIComponent(id)}`, {
@@ -750,6 +818,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         .then(res => {
           if (res?.journalist) {
             setJournalists(prev => prev.map(item => (item.id === tempId ? res.journalist : item)));
+            void syncAdminJournalistToFirestore(res.journalist);
           }
         })
         .catch(() => {});
@@ -769,6 +838,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             setArticles(arts => arts.map(a => (a.author === j.name ? { ...a, author: patch.name! } : a)));
           }
           pushActivity('a modifié la fiche journaliste', next.name, 'journalist');
+          void syncAdminJournalistToFirestore(next);
           return next;
         })
       );
@@ -790,6 +860,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         return prev.filter(j => j.id !== id);
       });
       void fetch(`/api/journalists/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {});
+      void deleteAdminJournalistInFirestore(id);
       addToast('Journaliste supprimé.', 'info');
     },
     [pushActivity, addToast]
@@ -801,13 +872,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         prev.map(j => {
           if (j.id !== id) return j;
           const nextActive = !j.active;
+          const next = { ...j, active: nextActive };
           pushActivity(nextActive ? 'a activé le profil' : 'a désactivé le profil', j.name, 'journalist');
           void fetch(`/api/journalists/${encodeURIComponent(id)}`, {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ active: nextActive })
           }).catch(() => {});
-          return { ...j, active: nextActive };
+          void syncAdminJournalistToFirestore(next);
+          return next;
         })
       );
     },
@@ -837,6 +910,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(cat)
       }).catch(() => {});
+      void syncAdminCategoryToFirestore(cat);
       addToast(`Catégorie « ${cat.name} » créée.`, 'success');
       return cat;
     },
@@ -853,6 +927,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             setArticles(arts => arts.map(a => (a.category === c.name ? { ...a, category: patch.name! } : a)));
           }
           pushActivity('a mis à jour la catégorie', next.name, 'category');
+          void syncAdminCategoryToFirestore(next);
           return next;
         })
       );
@@ -874,6 +949,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         return prev.filter(c => c.id !== id);
       });
       void fetch(`/api/categories/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {});
+      void deleteAdminCategoryInFirestore(id);
       addToast('Catégorie supprimée.', 'info');
     },
     [pushActivity, addToast]
@@ -897,6 +973,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(item)
       }).catch(() => {});
+      void syncAdminMediaToFirestore(item);
       addToast('Média ajouté à la bibliothèque.', 'success');
       return item;
     },
@@ -911,6 +988,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         return prev.filter(m => m.id !== id);
       });
       void fetch(`/api/media/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {});
+      void deleteAdminMediaInFirestore(id);
       addToast('Média supprimé.', 'info');
     },
     [pushActivity, addToast]
@@ -949,6 +1027,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(item)
       }).catch(() => {});
+      void submitCommentToFirestore(item);
       addToast('Commentaire envoyé ! Il apparaîtra après validation de la rédaction.', 'info');
       return item;
     },
@@ -960,12 +1039,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setComments(prev =>
         prev.map(c => {
           if (c.id !== id) return c;
+          const next = { ...c, status };
           pushActivity(
             status === 'approved' ? 'a approuvé le commentaire de' : 'a rejeté le commentaire de',
             c.author,
             'comment'
           );
-          return { ...c, status };
+          void syncAdminCommentToFirestore(next);
+          return next;
         })
       );
       void fetch(`/api/comments/${encodeURIComponent(id)}`, {
@@ -982,6 +1063,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     (id: string) => {
       setComments(prev => prev.filter(c => c.id !== id));
       void fetch(`/api/comments/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {});
+      void deleteCommentInFirestore(id);
       addToast('Commentaire supprimé.', 'info');
     },
     [addToast]
@@ -992,12 +1074,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       prev.map(c => {
         if (c.id !== id) return c;
         const nextLikes = c.likes + 1;
+        const next = { ...c, likes: nextLikes };
         void fetch(`/api/comments/${encodeURIComponent(id)}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ likes: nextLikes })
         }).catch(() => {});
-        return { ...c, likes: nextLikes };
+        void syncAdminCommentToFirestore(next);
+        return next;
       })
     );
   }, []);
@@ -1303,11 +1387,63 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }
   }, [currentRole, buildAdminHeaders]);
 
+  const refreshContactMessages = useCallback(async () => {
+    if (currentRole !== 'administrateur') return;
+    try {
+      const headers = await buildAdminHeaders();
+      const res = await fetch('/api/contact', { headers });
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data?.messages)) {
+          setContactMessages(data.messages);
+        }
+      }
+      const cloudWorkspace = await fetchAdminWorkspaceFromFirestore();
+      if (cloudWorkspace) {
+        if (cloudWorkspace.contactMessages.length > 0) {
+          setContactMessages(prev => {
+            const map = new Map(prev.map(m => [m.id, m]));
+            cloudWorkspace.contactMessages.forEach(m => map.set(m.id, m));
+            return Array.from(map.values()).sort((a, b) =>
+              b.createdAt.localeCompare(a.createdAt)
+            );
+          });
+        }
+        if (cloudWorkspace.articles.length > 0) {
+          setArticles(prev => {
+            const map = new Map(prev.map(a => [a.id, a]));
+            cloudWorkspace.articles.forEach(a => map.set(a.id, a));
+            return Array.from(map.values()).sort((a, b) =>
+              b.published_at.localeCompare(a.published_at)
+            );
+          });
+        }
+        if (cloudWorkspace.journalists.length > 0) {
+          setJournalists(prev => {
+            const map = new Map(prev.map(j => [j.id, j]));
+            cloudWorkspace.journalists.forEach(j => map.set(j.id, j));
+            return Array.from(map.values());
+          });
+        }
+        if (cloudWorkspace.comments.length > 0) {
+          setComments(prev => {
+            const map = new Map(prev.map(c => [c.id, c]));
+            cloudWorkspace.comments.forEach(c => map.set(c.id, c));
+            return Array.from(map.values());
+          });
+        }
+      }
+    } catch {
+      // Ignore silent refresh failures
+    }
+  }, [currentRole, buildAdminHeaders]);
+
   useEffect(() => {
     if (currentRole === 'administrateur') {
       void refreshFacebookStatus();
+      void refreshContactMessages();
     }
-  }, [currentRole, refreshFacebookStatus]);
+  }, [currentRole, refreshFacebookStatus, refreshContactMessages]);
 
   const saveFacebookSyncConfig = useCallback(
     async (patch: {
@@ -1486,6 +1622,114 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [buildAdminHeaders, addToast]
   );
 
+  // Contact Messages & Cloud Database Sync
+  const submitContactMessage = useCallback(
+    async (payload: {
+      name: string;
+      contactInfo: string;
+      subject: string;
+      message: string;
+    }): Promise<{ ok: boolean; message?: ContactMessage; error?: string }> => {
+      try {
+        const res = await fetch('/api/contact', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            ...payload,
+            ownerUid: auth.currentUser?.uid || undefined
+          })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok || !data.message) {
+          const err = data?.error || 'Impossible d’enregistrer votre message pour le moment.';
+          addToast(err, 'error');
+          return { ok: false, error: err };
+        }
+        const created: ContactMessage = data.message;
+        setContactMessages(prev => [created, ...prev]);
+        if (data.activity) {
+          setActivities(prev => [data.activity, ...prev].slice(0, 30));
+        }
+        void submitContactMessageToFirestore(created);
+        addToast('Votre message a bien été enregistré pour la rédaction de Le Temps.', 'success');
+        return { ok: true, message: created };
+      } catch {
+        const err = 'Impossible de joindre le serveur pour envoyer votre message.';
+        addToast(err, 'error');
+        return { ok: false, error: err };
+      }
+    },
+    [addToast]
+  );
+
+  const updateContactMessageStatus = useCallback(
+    async (id: string, status: ContactMessageStatus) => {
+      setContactMessages(prev => prev.map(m => (m.id === id ? { ...m, status } : m)));
+      try {
+        const headers = await buildAdminHeaders();
+        await fetch(`/api/contact/${encodeURIComponent(id)}`, {
+          method: 'PATCH',
+          headers,
+          body: JSON.stringify({ status })
+        });
+      } catch {
+        // Keep optimistic update and mirror to Firestore
+      }
+      void updateAdminContactMessageStatusInFirestore(id, status);
+      addToast(
+        status === 'read'
+          ? 'Message marqué comme lu.'
+          : status === 'archived'
+          ? 'Message archivé.'
+          : 'Message remis en non lu.',
+        'success'
+      );
+    },
+    [buildAdminHeaders, addToast]
+  );
+
+  const deleteContactMessage = useCallback(
+    async (id: string) => {
+      setContactMessages(prev => prev.filter(m => m.id !== id));
+      try {
+        const headers = await buildAdminHeaders();
+        await fetch(`/api/contact/${encodeURIComponent(id)}`, {
+          method: 'DELETE',
+          headers
+        });
+      } catch {
+        // Keep optimistic removal
+      }
+      void deleteAdminContactMessageInFirestore(id);
+      addToast('Message supprimé.', 'info');
+    },
+    [buildAdminHeaders, addToast]
+  );
+
+  const syncAllDataToCloud = useCallback(async (): Promise<CloudCatalogSeedSummary> => {
+    setIsSyncingCloud(true);
+    try {
+      const summary = await seedCatalogToFirestore({
+        articles,
+        categories,
+        offers,
+        media,
+        journalists
+      });
+      if (summary.ok) {
+        addToast(
+          `Base cloud synchronisée : ${summary.syncedArticles} articles, ${summary.syncedCategories} catégories, ${summary.syncedOffers} offres, ${summary.syncedMedia} médias et ${summary.syncedJournalists} journalistes.`,
+          'success'
+        );
+      } else {
+        addToast(summary.error || 'Synchronisation cloud impossible.', 'error');
+      }
+      return summary;
+    } finally {
+      setIsSyncingCloud(false);
+    }
+  }, [articles, categories, offers, media, journalists, addToast]);
+
   const value: NewsStoreContextValue = {
     articles,
     publishedArticles,
@@ -1503,9 +1747,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     offers,
     transactions,
     activities,
+    contactMessages,
     bookmarks,
     history,
     toasts,
+    isSyncingCloud,
     addToast,
     dismissToast,
     login,
@@ -1546,7 +1792,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     saveFacebookSyncConfig,
     triggerFacebookSync,
     previewFacebookLink,
-    importFacebookPost
+    importFacebookPost,
+    submitContactMessage,
+    refreshContactMessages,
+    updateContactMessageStatus,
+    deleteContactMessage,
+    syncAllDataToCloud
   };
 
   return <NewsStoreContext.Provider value={value}>{children}</NewsStoreContext.Provider>;

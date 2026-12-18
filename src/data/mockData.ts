@@ -46,7 +46,7 @@ export const BRAND_ASSETS = {
   logo: "https://media.base44.com/images/public/6ad350161b96842a13df8530/0b2eaf42e_logo.png/v1/fit/w_180,h_180/0b2eaf42e_logo.png",
   uneDuJour: "/assets/aistudio/WhatsApp_Image_2026-10-27_at_10.24.09_7a5e07ea.jpeg",
   bannerOfficial: "/assets/aistudio/eee_ec1e55e0.png",
-  featuredVideoId: "ePYghfDPMIw",
+  featuredVideoId: "MfhiKVQy0no",
   contactEmail: "redaction@letemps.ci",
   phone: "+225 05 06 33 65 10",
   address: "06 BP 1441 Abidjan 06 — Côte d'Ivoire",

@@ -459,7 +459,7 @@ export function HomeView({
                   <span>Vidéo & Talk-Show</span>
                 </div>
                 <h2 className="font-serif text-xl sm:text-3xl font-bold tracking-tight text-white mt-0.5">
-                  C’mon Crush & Le Grand Moment
+                  RESISTE MEDIA
                 </h2>
               </div>
             </div>
@@ -477,25 +477,25 @@ export function HomeView({
             <div className="lg:col-span-8">
               <MinimalVideoPlayer
                 videoId={BRAND_ASSETS.featuredVideoId}
-                title="« C'mon Crush » : l'émission qui fait parler toute une génération à Abidjan"
-                badge="C'mon Crush"
+                title="PDCI-RDA : le parti réagit au jugement et appelle à la mobilisation à Daoukro"
+                badge="RESISTE MEDIA"
               />
             </div>
 
             <div className="lg:col-span-4 space-y-3 sm:space-y-4">
               <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#d4af6a]">
-                Épisode en vedette
+                Vidéo récente · Résiste Média
               </span>
               <h3 className="font-serif text-xl sm:text-2xl font-bold leading-snug text-white">
-                « C’mon Crush » : l’émission qui fait parler toute une génération à Abidjan
+                PDCI-RDA : le parti réagit au jugement et appelle à la mobilisation à Daoukro
               </h3>
               <p className="hidden sm:block text-sm text-slate-300 leading-relaxed">
-                Chaque semaine sur Le Temps, les acteurs de la société civile, artistes et jeunes entrepreneurs débattent des sujets qui façonnent la Côte d’Ivoire moderne sans filtre.
+                Le PDCI-RDA a réagi, ce jeudi 17 décembre 2026, au jugement du tribunal de première instance d’Abidjan annulant l’élection de Tidjane Thiam à la présidence du parti. Déclaration officielle lue par le secrétaire exécutif en chef Yapo Calice.
               </p>
               <div className="hidden sm:flex pt-1 items-center space-x-3 text-xs text-slate-400">
-                <span>Production originale Le Temps</span>
+                <span>Chaîne YouTube @resistemedia</span>
                 <span>·</span>
-                <span>Format HD 1080p</span>
+                <span>17 décembre 2026</span>
               </div>
               <button
                 onClick={() => onNavigate('emission')}

@@ -265,7 +265,7 @@ export function AuthGateView({
                     Créer un compte abonné
                   </h3>
                   <p className="text-xs text-[#4b5159] dark:text-slate-300 mt-1 leading-relaxed">
-                    Inscrivez-vous et choisissez une formule : Hebdo (1 200 FCFA), Mensuel (4 000 FCFA) ou Commercial (10 000 FCFA).
+                    Inscrivez-vous et choisissez une formule : Hebdo (1 200 FCFA), Mensuel (4 000 FCFA) ou Trimestriel (10 000 FCFA).
                   </p>
                 </div>
               </div>

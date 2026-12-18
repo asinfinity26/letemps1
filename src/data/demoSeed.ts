@@ -359,7 +359,7 @@ export const SEED_COMMENTS: CommentItem[] = [
   }
 ];
 
-// Les 3 offres officielles : 1 200 FCFA (Hebdo) / 4 000 FCFA (Mensuel) / 10 000 FCFA (Commercial)
+// Les 3 offres officielles : 1 200 FCFA (Hebdo) / 4 000 FCFA (Mensuel) / 10 000 FCFA (Trimestriel)
 export const SEED_OFFERS: SubscriptionOffer[] = [
   {
     id: 'hebdo',
@@ -404,19 +404,19 @@ export const SEED_OFFERS: SubscriptionOffer[] = [
   },
   {
     id: 'trimestriel',
-    level: 'Niveau 3 • Offre Commerciale',
-    name: 'Abonnement trimestriel',
+    level: 'Niveau 3 • Trimestriel',
+    name: 'Abonnement Trimestriel',
     priceAmount: 10000,
     priceFormatted: '10 000',
     currency: 'FCFA',
     durationDays: 90,
     period: 'pour 3 mois (90 jours)',
-    description: 'Formule trimestrielle & commerciale à tarif préférentiel avec archives illimitées et accès prioritaire.',
-    badge: 'Offre Commerciale',
+    description: 'Abonnement trimestriel à tarif préférentiel avec archives illimitées et accès prioritaire.',
+    badge: 'Trimestriel',
     popular: false,
     active: true,
     features: [
-      '3 mois d’accès illimité à tarif commercial avantageux',
+      '3 mois d’accès illimité à tarif trimestriel avantageux',
       'Tous les avantages de la formule mensuelle inclus',
       'Zéro publicité & confort de lecture maximal',
       'Kiosque PDF complet et archives illimitées',
@@ -424,6 +424,31 @@ export const SEED_OFFERS: SubscriptionOffer[] = [
     ]
   }
 ];
+
+export function normalizeSubscriptionLabel(text: string): string {
+  return text
+    .replace(/\bAbonnements?\s+commercia(?:l|ux)\b/gi, match =>
+      match.toLowerCase().startsWith('abonnements') ? 'Abonnements trimestriels' : 'Abonnement Trimestriel'
+    )
+    .replace(/Niveau 3\s*•\s*Offre\s+Commerciale/gi, 'Niveau 3 • Trimestriel')
+    .replace(/\bOffre\s+Commerciale\b/gi, 'Trimestriel')
+    .replace(/\bFormule\s+trimestrielle\s*&\s*commerciale\b/gi, 'Abonnement trimestriel')
+    .replace(/\btarif\s+commercial\s+avantageux\b/gi, 'tarif trimestriel avantageux');
+}
+
+export function normalizeOfferCopy(offer: SubscriptionOffer): SubscriptionOffer {
+  return {
+    ...offer,
+    level: normalizeSubscriptionLabel(offer.level),
+    name:
+      offer.id === 'trimestriel' && /commercial|trimestriel/i.test(offer.name)
+        ? 'Abonnement Trimestriel'
+        : normalizeSubscriptionLabel(offer.name),
+    description: normalizeSubscriptionLabel(offer.description),
+    badge: offer.badge ? normalizeSubscriptionLabel(offer.badge) : offer.badge,
+    features: offer.features.map(normalizeSubscriptionLabel)
+  };
+}
 
 export const SEED_TRANSACTIONS: Transaction[] = [];
 

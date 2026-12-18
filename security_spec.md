@@ -19,6 +19,6 @@
 7. **Transaction Owner Spoofing (`transactions/{txId}` create)**: User sets `ownerUid` to another user's UID → MUST be denied (`incoming().ownerUid == request.auth.uid`).
 8. **Terminal Transaction Tampering (`transactions/{txId}` update)**: Non-admin attempts to flip `status: "failed"` to `"succeeded"` → MUST be denied.
 9. **ID Poisoning (`comments/{hugeId}` create)**: Document ID > 128 chars or contains illegal characters → MUST be denied via `isValidId(commentId)`.
-10. **Unbounded Array / Type Poisoning (`users/{uid}` update)**: `bookmarks` has 500 elements or integer element `[123]` → MUST be denied via bounded size & string element check.
-11. **Fake Timestamp Injection (`comments/{id}` create)**: Client submits past `createdAt` instead of server `request.time` → MUST be denied.
-12. **Comment Auto-Approval (`comments/{id}` create)**: Normal user creates a comment with `status: "approved"` instead of `"pending"` → MUST be denied.
+10. **Unbounded Array / Type Poisoning (`users/{uid}` update / `articles/{id}` create)**: `bookmarks` has 500 elements or `gallery_images` has > 12 URLs / non-string items → MUST be denied via bounded size & string element check.
+11. **Fake Timestamp Injection (`comments/{id}` / `contact_messages/{id}` create)**: Client submits past `createdAt` instead of server `request.time` → MUST be denied.
+12. **Comment Auto-Approval & Contact PII Leak (`comments/{id}` / `contact_messages/{id}`)**: Normal user creates a comment with `status: "approved"`, creates a contact message with `status: "archived"` or spoofed `ownerUid`, or attempts to read another user's contact message → MUST be denied.

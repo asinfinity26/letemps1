@@ -5,6 +5,7 @@
 
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -12,16 +13,23 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  Timestamp,
   updateDoc,
   where,
   writeBatch
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from './firebase';
 import type { Article } from '../data/mockData';
+import { normalizeOfferCopy } from '../data/demoSeed';
 import type {
   CategoryItem,
   CommentItem,
+  ContactMessage,
+  ContactMessageStatus,
+  Journalist,
+  MediaItem,
   SubscriptionOffer,
+  TeamActivity,
   Transaction,
   UserAccount
 } from '../data/types';
@@ -34,42 +42,167 @@ function sanitizeId(raw: string): string {
   return raw.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128) || 'doc_1';
 }
 
+function sanitizeSlug(raw: string): string {
+  return (
+    raw
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9-]+/g, '-')
+      .replace(/(^-|-$)/g, '')
+      .slice(0, 80) || 'rubrique'
+  );
+}
+
+function normalizeTimestampToIso(value: unknown, fallback?: string): string {
+  if (value instanceof Timestamp) {
+    return value.toDate().toISOString();
+  }
+  if (typeof value === 'string' && value.trim()) {
+    return value;
+  }
+  return fallback || new Date().toISOString();
+}
+
+function buildArticlePayload(article: Article): Record<string, unknown> {
+  const artId = sanitizeId(article.id);
+  const title = clampString(article.title, 300);
+  const payload: Record<string, unknown> = {
+    id: artId,
+    title: title.length >= 3 ? title : `${title || 'Article'} Le Temps`,
+    excerpt: clampString(article.excerpt || title || 'Article Le Temps', 1000) || 'Article Le Temps',
+    category: clampString(article.category || 'Actualité', 80) || 'Actualité',
+    author: clampString(article.author || 'Rédaction Le Temps', 120) || 'Rédaction Le Temps',
+    image_url: clampString(article.image_url || '', 1000),
+    is_premium: Boolean(article.is_premium),
+    status: article.status || 'published',
+    is_featured: Boolean(article.is_featured),
+    published_at: clampString(article.published_at || new Date().toISOString(), 64),
+    views: Math.max(0, Math.round(Number(article.views) || 0)),
+    content: clampString(article.content || '', 100000),
+    updatedAt: serverTimestamp()
+  };
+
+  if (article.youtube_url && article.youtube_url.trim()) {
+    payload.youtube_url = clampString(article.youtube_url, 500);
+  }
+  if (article.sourcePlatform === 'facebook') {
+    payload.sourcePlatform = 'facebook';
+  }
+  if (article.sourceExternalId && article.sourceExternalId.trim()) {
+    payload.sourceExternalId = clampString(article.sourceExternalId, 200);
+  }
+  if (article.sourceUrl && article.sourceUrl.trim()) {
+    payload.sourceUrl = clampString(article.sourceUrl, 1000);
+  }
+  if (Array.isArray(article.gallery_images) && article.gallery_images.length > 0) {
+    const cleanGallery = article.gallery_images
+      .map(url => clampString(url, 1000))
+      .filter(Boolean)
+      .slice(0, 12);
+    if (cleanGallery.length > 0) {
+      payload.gallery_images = cleanGallery;
+    }
+  }
+
+  return payload;
+}
+
+function buildCategoryPayload(category: CategoryItem): Record<string, unknown> {
+  const id = sanitizeId(category.id);
+  return {
+    id,
+    slug: sanitizeSlug(category.slug || category.name),
+    name: clampString(category.name || 'Rubrique', 80) || 'Rubrique',
+    color: clampString(category.color || '#277898', 20) || '#277898',
+    description: clampString(category.description || '', 500)
+  };
+}
+
+function buildMediaPayload(media: MediaItem): Record<string, unknown> {
+  const id = sanitizeId(media.id);
+  return {
+    id,
+    title: clampString(media.title || 'Média Le Temps', 200) || 'Média Le Temps',
+    url: clampString(media.url || '', 1000),
+    type: media.type === 'video' ? 'video' : 'image',
+    addedAt: clampString(media.addedAt || new Date().toISOString(), 64),
+    addedBy: clampString(media.addedBy || 'Rédaction', 120) || 'Rédaction'
+  };
+}
+
+function buildJournalistPayload(journalist: Journalist): Record<string, unknown> {
+  const id = sanitizeId(journalist.id);
+  return {
+    id,
+    name: clampString(journalist.name || 'Journaliste', 120) || 'Journaliste',
+    role: clampString(journalist.role || 'Rédacteur', 120) || 'Rédacteur',
+    email: clampString(journalist.email || 'redaction@letemps.ci', 200) || 'redaction@letemps.ci',
+    bio: clampString(journalist.bio || '', 1000),
+    avatar: clampString(journalist.avatar || '', 1000),
+    active: Boolean(journalist.active),
+    joinedAt: clampString(journalist.joinedAt || new Date().toISOString().split('T')[0], 64)
+  };
+}
+
+function buildOfferPayload(offer: SubscriptionOffer): Record<string, unknown> {
+  const normalized = normalizeOfferCopy(offer);
+  const offerId = sanitizeId(normalized.id);
+  const payload: Record<string, unknown> = {
+    id: offerId,
+    level: clampString(normalized.level, 120),
+    name: clampString(normalized.name, 120),
+    priceAmount: Math.max(0, Math.round(normalized.priceAmount)),
+    priceFormatted: clampString(normalized.priceFormatted, 40),
+    currency: normalized.currency === 'EUR' ? 'EUR' : 'FCFA',
+    durationDays: Math.max(1, Math.round(normalized.durationDays)),
+    period: clampString(normalized.period, 80),
+    description: clampString(normalized.description, 500),
+    popular: Boolean(normalized.popular),
+    active: Boolean(normalized.active),
+    features: (normalized.features ?? []).slice(0, 20).map(f => clampString(f, 128))
+  };
+  if (normalized.badge && normalized.badge.trim()) {
+    payload.badge = clampString(normalized.badge, 60);
+  }
+  return payload;
+}
+
+async function safeList<T>(
+  path: string,
+  q: ReturnType<typeof query>,
+  mapper?: (raw: Record<string, unknown>) => T
+): Promise<T[]> {
+  try {
+    const snap = await getDocs(q);
+    return snap.docs.map(d => {
+      const raw = d.data() as Record<string, unknown>;
+      return mapper ? mapper(raw) : (raw as unknown as T);
+    });
+  } catch (error) {
+    try {
+      handleFirestoreError(error, OperationType.LIST, path);
+    } catch {
+      // Handled gracefully with fallback
+    }
+    return [];
+  }
+}
+
 export async function fetchPublicCatalogFromFirestore(): Promise<{
   articles: Article[];
   categories: CategoryItem[];
+  media: MediaItem[];
   offers: SubscriptionOffer[];
   comments: CommentItem[];
 }> {
-  const result = {
-    articles: [] as Article[],
-    categories: [] as CategoryItem[],
-    offers: [] as SubscriptionOffer[],
-    comments: [] as CommentItem[]
-  };
-
-  const safeList = async <T,>(
-    path: string,
-    q: ReturnType<typeof query>
-  ): Promise<T[]> => {
-    try {
-      const snap = await getDocs(q);
-      return snap.docs.map(d => d.data() as T);
-    } catch (error) {
-      try {
-        handleFirestoreError(error, OperationType.LIST, path);
-      } catch {
-        // Handled gracefully with fallback
-      }
-      return [];
-    }
-  };
-
-  const [articles, categories, offers, comments] = await Promise.all([
+  const [articles, categories, media, offers, comments] = await Promise.all([
     safeList<Article>(
       'articles',
       query(collection(db, 'articles'), where('status', '==', 'published'), limit(50))
     ),
-    safeList<CategoryItem>('categories', query(collection(db, 'categories'), limit(30))),
+    safeList<CategoryItem>('categories', query(collection(db, 'categories'), limit(50))),
+    safeList<MediaItem>('media_items', query(collection(db, 'media_items'), limit(50))),
     safeList<SubscriptionOffer>(
       'subscription_offers',
       query(collection(db, 'subscription_offers'), where('active', '==', true), limit(10))
@@ -80,12 +213,131 @@ export async function fetchPublicCatalogFromFirestore(): Promise<{
     )
   ]);
 
-  result.articles = articles;
-  result.categories = categories;
-  result.offers = offers;
-  result.comments = comments;
+  return { articles, categories, media, offers, comments };
+}
 
-  return result;
+export async function fetchAdminWorkspaceFromFirestore(): Promise<{
+  articles: Article[];
+  categories: CategoryItem[];
+  media: MediaItem[];
+  journalists: Journalist[];
+  comments: CommentItem[];
+  offers: SubscriptionOffer[];
+  users: UserAccount[];
+  transactions: Transaction[];
+  activities: TeamActivity[];
+  contactMessages: ContactMessage[];
+} | null> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.emailVerified) return null;
+
+  const [
+    articles,
+    categories,
+    media,
+    journalists,
+    comments,
+    offers,
+    users,
+    transactions,
+    activities,
+    contactMessages
+  ] = await Promise.all([
+    safeList<Article>('articles', query(collection(db, 'articles'), limit(50))),
+    safeList<CategoryItem>('categories', query(collection(db, 'categories'), limit(50))),
+    safeList<MediaItem>('media_items', query(collection(db, 'media_items'), limit(50))),
+    safeList<Journalist>('journalists', query(collection(db, 'journalists'), limit(50))),
+    safeList<CommentItem>('comments', query(collection(db, 'comments'), limit(50))),
+    safeList<SubscriptionOffer>(
+      'subscription_offers',
+      query(collection(db, 'subscription_offers'), limit(20))
+    ),
+    safeList<UserAccount>('users', query(collection(db, 'users'), limit(50)), raw => ({
+      id: String(raw.uid || ''),
+      uid: String(raw.uid || ''),
+      firstName: String(raw.firstName || 'Lecteur'),
+      lastName: String(raw.lastName || ''),
+      name: String(raw.name || 'Lecteur'),
+      email: String(raw.email || ''),
+      password: '',
+      role: raw.role === 'administrateur' ? 'administrateur' : 'lecteur',
+      subscriptionStatus: (raw.subscriptionStatus as UserAccount['subscriptionStatus']) || 'none',
+      planId: raw.planId ? String(raw.planId) : undefined,
+      planName: raw.planName ? String(raw.planName) : undefined,
+      startDate: raw.startDate ? String(raw.startDate) : undefined,
+      endDate: raw.endDate ? String(raw.endDate) : undefined,
+      paymentMethod: raw.paymentMethod ? String(raw.paymentMethod) : undefined,
+      phone: raw.phone ? String(raw.phone) : undefined,
+      purchasedArticleIds: Array.isArray(raw.purchasedArticleIds)
+        ? (raw.purchasedArticleIds as string[])
+        : [],
+      bookmarks: Array.isArray(raw.bookmarks) ? (raw.bookmarks as string[]) : [],
+      history: Array.isArray(raw.history) ? (raw.history as string[]) : [],
+      createdAt: normalizeTimestampToIso(raw.createdAt)
+    })),
+    safeList<Transaction>(
+      'transactions',
+      query(collection(db, 'transactions'), limit(50)),
+      raw => ({
+        id: String(raw.id || ''),
+        reference: String(raw.reference || ''),
+        userId: String(raw.ownerUid || ''),
+        userName: String(raw.userName || ''),
+        userEmail: String(raw.userEmail || ''),
+        accessType: raw.accessType === 'guest' ? 'guest' : 'subscriber',
+        offerId: String(raw.offerId || ''),
+        offerName: String(raw.offerName || ''),
+        articleId: raw.articleId ? String(raw.articleId) : undefined,
+        amount: Number(raw.amount || 0),
+        amountFcfa: Number(raw.amountFcfa ?? raw.amount ?? 0),
+        currency: String(raw.currency || 'FCFA'),
+        provider: (raw.provider as Transaction['provider']) || 'Wave',
+        phone: String(raw.phone || ''),
+        status: raw.status === 'succeeded' ? 'succeeded' : 'failed',
+        failureReason: raw.failureReason ? String(raw.failureReason) : undefined,
+        date: String(raw.date || normalizeTimestampToIso(raw.createdAt))
+      })
+    ),
+    safeList<TeamActivity>(
+      'activities',
+      query(collection(db, 'activities'), limit(30)),
+      raw => ({
+        id: String(raw.id || ''),
+        actor: String(raw.actor || 'Rédaction'),
+        action: String(raw.action || ''),
+        target: String(raw.target || ''),
+        timestamp: String(raw.timestamp || 'Récemment'),
+        type: (raw.type as TeamActivity['type']) || 'article'
+      })
+    ),
+    safeList<ContactMessage>(
+      'contact_messages',
+      query(collection(db, 'contact_messages'), limit(50)),
+      raw => ({
+        id: String(raw.id || ''),
+        ownerUid: raw.ownerUid ? String(raw.ownerUid) : undefined,
+        name: String(raw.name || ''),
+        contactInfo: String(raw.contactInfo || ''),
+        subject: String(raw.subject || ''),
+        message: String(raw.message || ''),
+        status: (raw.status as ContactMessageStatus) || 'new',
+        createdAt: normalizeTimestampToIso(raw.createdAt)
+      })
+    )
+  ]);
+
+  return {
+    articles,
+    categories,
+    media,
+    journalists,
+    comments,
+    offers,
+    users,
+    transactions,
+    activities,
+    contactMessages
+  };
 }
 
 export async function syncAuthenticatedUserProfileToFirestore(user: UserAccount): Promise<void> {
@@ -100,8 +352,8 @@ export async function syncAuthenticatedUserProfileToFirestore(user: UserAccount)
     if (!snap.exists()) {
       await setDoc(userRef, {
         uid,
-        firstName: clampString(user.firstName || 'Lecteur', 80),
-        lastName: clampString(user.lastName || 'Le Temps', 80),
+        firstName: clampString(user.firstName || 'Lecteur', 80) || 'Lecteur',
+        lastName: clampString(user.lastName || 'Le Temps', 80) || 'Le Temps',
         name: clampString(user.name || fbUser.displayName || 'Lecteur Le Temps', 160),
         email: clampString(fbUser.email || user.email, 200),
         role: 'lecteur',
@@ -210,28 +462,122 @@ export async function syncAdminArticleToFirestore(article: Article): Promise<voi
 
   const artId = sanitizeId(article.id);
   try {
-    const payload: Record<string, unknown> = {
-      id: artId,
-      title: clampString(article.title, 300),
-      excerpt: clampString(article.excerpt, 1000),
-      category: clampString(article.category, 80),
-      author: clampString(article.author, 120),
-      image_url: clampString(article.image_url, 1000),
-      is_premium: Boolean(article.is_premium),
-      status: article.status,
-      is_featured: Boolean(article.is_featured),
-      published_at: clampString(article.published_at, 64),
-      views: Math.max(0, Math.round(article.views || 0)),
-      content: clampString(article.content, 100000),
-      updatedAt: serverTimestamp()
-    };
-    if (article.youtube_url) {
-      payload.youtube_url = clampString(article.youtube_url, 500);
-    }
-    await setDoc(doc(db, 'articles', artId), payload);
+    await setDoc(doc(db, 'articles', artId), buildArticlePayload(article));
   } catch (error) {
     try {
       handleFirestoreError(error, OperationType.WRITE, `articles/${artId}`);
+    } catch {
+      // Non-blocking cloud mirror
+    }
+  }
+}
+
+export async function deleteAdminArticleInFirestore(articleId: string): Promise<void> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.emailVerified) return;
+
+  const artId = sanitizeId(articleId);
+  try {
+    await deleteDoc(doc(db, 'articles', artId));
+  } catch (error) {
+    try {
+      handleFirestoreError(error, OperationType.DELETE, `articles/${artId}`);
+    } catch {
+      // Non-blocking cloud mirror
+    }
+  }
+}
+
+export async function syncAdminCategoryToFirestore(category: CategoryItem): Promise<void> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.emailVerified) return;
+
+  const id = sanitizeId(category.id);
+  try {
+    await setDoc(doc(db, 'categories', id), buildCategoryPayload(category));
+  } catch (error) {
+    try {
+      handleFirestoreError(error, OperationType.WRITE, `categories/${id}`);
+    } catch {
+      // Non-blocking cloud mirror
+    }
+  }
+}
+
+export async function deleteAdminCategoryInFirestore(categoryId: string): Promise<void> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.emailVerified) return;
+
+  const id = sanitizeId(categoryId);
+  try {
+    await deleteDoc(doc(db, 'categories', id));
+  } catch (error) {
+    try {
+      handleFirestoreError(error, OperationType.DELETE, `categories/${id}`);
+    } catch {
+      // Non-blocking cloud mirror
+    }
+  }
+}
+
+export async function syncAdminMediaToFirestore(media: MediaItem): Promise<void> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.emailVerified) return;
+
+  const id = sanitizeId(media.id);
+  try {
+    await setDoc(doc(db, 'media_items', id), buildMediaPayload(media));
+  } catch (error) {
+    try {
+      handleFirestoreError(error, OperationType.WRITE, `media_items/${id}`);
+    } catch {
+      // Non-blocking cloud mirror
+    }
+  }
+}
+
+export async function deleteAdminMediaInFirestore(mediaId: string): Promise<void> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.emailVerified) return;
+
+  const id = sanitizeId(mediaId);
+  try {
+    await deleteDoc(doc(db, 'media_items', id));
+  } catch (error) {
+    try {
+      handleFirestoreError(error, OperationType.DELETE, `media_items/${id}`);
+    } catch {
+      // Non-blocking cloud mirror
+    }
+  }
+}
+
+export async function syncAdminJournalistToFirestore(journalist: Journalist): Promise<void> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.emailVerified) return;
+
+  const id = sanitizeId(journalist.id);
+  try {
+    await setDoc(doc(db, 'journalists', id), buildJournalistPayload(journalist));
+  } catch (error) {
+    try {
+      handleFirestoreError(error, OperationType.WRITE, `journalists/${id}`);
+    } catch {
+      // Non-blocking cloud mirror
+    }
+  }
+}
+
+export async function deleteAdminJournalistInFirestore(journalistId: string): Promise<void> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.emailVerified) return;
+
+  const id = sanitizeId(journalistId);
+  try {
+    await deleteDoc(doc(db, 'journalists', id));
+  } catch (error) {
+    try {
+      handleFirestoreError(error, OperationType.DELETE, `journalists/${id}`);
     } catch {
       // Non-blocking cloud mirror
     }
@@ -244,29 +590,271 @@ export async function syncAdminOfferToFirestore(offer: SubscriptionOffer): Promi
 
   const offerId = sanitizeId(offer.id);
   try {
-    const payload: Record<string, unknown> = {
-      id: offerId,
-      level: clampString(offer.level, 120),
-      name: clampString(offer.name, 120),
-      priceAmount: Math.max(0, Math.round(offer.priceAmount)),
-      priceFormatted: clampString(offer.priceFormatted, 40),
-      currency: offer.currency === 'EUR' ? 'EUR' : 'FCFA',
-      durationDays: Math.max(1, Math.round(offer.durationDays)),
-      period: clampString(offer.period, 80),
-      description: clampString(offer.description, 500),
-      popular: Boolean(offer.popular),
-      active: Boolean(offer.active),
-      features: (offer.features ?? []).slice(0, 20).map(f => clampString(f, 128))
-    };
-    if (offer.badge) {
-      payload.badge = clampString(offer.badge, 60);
-    }
-    await setDoc(doc(db, 'subscription_offers', offerId), payload);
+    await setDoc(doc(db, 'subscription_offers', offerId), buildOfferPayload(offer));
   } catch (error) {
     try {
       handleFirestoreError(error, OperationType.WRITE, `subscription_offers/${offerId}`);
     } catch {
       // Non-blocking cloud mirror
     }
+  }
+}
+
+export async function submitCommentToFirestore(comment: CommentItem): Promise<void> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.emailVerified) return;
+
+  const id = sanitizeId(comment.id);
+  try {
+    await setDoc(doc(db, 'comments', id), {
+      id,
+      ownerUid: sanitizeId(fbUser.uid),
+      articleId: sanitizeId(comment.articleId),
+      articleTitle: clampString(comment.articleTitle || 'Article', 300) || 'Article',
+      author: clampString(comment.author || fbUser.displayName || 'Lecteur', 120) || 'Lecteur',
+      date: clampString(comment.date || 'À l’instant', 64),
+      text: clampString(comment.text, 2000),
+      likes: 0,
+      status: 'pending',
+      createdAt: serverTimestamp()
+    });
+  } catch (error) {
+    try {
+      handleFirestoreError(error, OperationType.CREATE, `comments/${id}`);
+    } catch {
+      // Non-blocking cloud mirror
+    }
+  }
+}
+
+export async function syncAdminCommentToFirestore(comment: CommentItem): Promise<void> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.emailVerified) return;
+
+  const id = sanitizeId(comment.id);
+  const ref = doc(db, 'comments', id);
+  try {
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
+      await updateDoc(ref, {
+        status: comment.status,
+        likes: Math.max(0, Math.round(Number(comment.likes) || 0))
+      });
+    } else {
+      await setDoc(ref, {
+        id,
+        ownerUid: sanitizeId(fbUser.uid),
+        articleId: sanitizeId(comment.articleId),
+        articleTitle: clampString(comment.articleTitle || 'Article', 300) || 'Article',
+        author: clampString(comment.author || 'Lecteur', 120) || 'Lecteur',
+        date: clampString(comment.date || 'Récemment', 64),
+        text: clampString(comment.text, 2000),
+        likes: Math.max(0, Math.round(Number(comment.likes) || 0)),
+        status: comment.status,
+        createdAt: serverTimestamp()
+      });
+    }
+  } catch (error) {
+    try {
+      handleFirestoreError(error, OperationType.WRITE, `comments/${id}`);
+    } catch {
+      // Non-blocking cloud mirror
+    }
+  }
+}
+
+export async function deleteCommentInFirestore(commentId: string): Promise<void> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.emailVerified) return;
+
+  const id = sanitizeId(commentId);
+  try {
+    await deleteDoc(doc(db, 'comments', id));
+  } catch (error) {
+    try {
+      handleFirestoreError(error, OperationType.DELETE, `comments/${id}`);
+    } catch {
+      // Non-blocking cloud mirror
+    }
+  }
+}
+
+export async function recordAdminActivityInFirestore(activity: TeamActivity): Promise<void> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.emailVerified) return;
+
+  const id = sanitizeId(activity.id);
+  try {
+    await setDoc(doc(db, 'activities', id), {
+      id,
+      actor: clampString(activity.actor || 'Rédaction', 120) || 'Rédaction',
+      action: clampString(activity.action || 'Action éditoriale', 240) || 'Action éditoriale',
+      target: clampString(activity.target || 'Le Temps', 240) || 'Le Temps',
+      timestamp: clampString(activity.timestamp || 'À l’instant', 64),
+      type: activity.type,
+      createdAt: serverTimestamp()
+    });
+  } catch (error) {
+    try {
+      handleFirestoreError(error, OperationType.CREATE, `activities/${id}`);
+    } catch {
+      // Non-blocking cloud mirror
+    }
+  }
+}
+
+export async function submitContactMessageToFirestore(message: ContactMessage): Promise<void> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.emailVerified) return;
+
+  const id = sanitizeId(message.id);
+  try {
+    await setDoc(doc(db, 'contact_messages', id), {
+      id,
+      ownerUid: sanitizeId(fbUser.uid),
+      name: clampString(message.name, 160),
+      contactInfo: clampString(message.contactInfo, 200),
+      subject: clampString(message.subject, 160),
+      message: clampString(message.message, 4000),
+      status: 'new',
+      createdAt: serverTimestamp()
+    });
+  } catch (error) {
+    try {
+      handleFirestoreError(error, OperationType.CREATE, `contact_messages/${id}`);
+    } catch {
+      // Non-blocking cloud mirror
+    }
+  }
+}
+
+export async function updateAdminContactMessageStatusInFirestore(
+  messageId: string,
+  status: ContactMessageStatus
+): Promise<void> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.emailVerified) return;
+
+  const id = sanitizeId(messageId);
+  try {
+    await updateDoc(doc(db, 'contact_messages', id), { status });
+  } catch (error) {
+    try {
+      handleFirestoreError(error, OperationType.UPDATE, `contact_messages/${id}`);
+    } catch {
+      // Non-blocking cloud mirror
+    }
+  }
+}
+
+export async function deleteAdminContactMessageInFirestore(messageId: string): Promise<void> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.emailVerified) return;
+
+  const id = sanitizeId(messageId);
+  try {
+    await deleteDoc(doc(db, 'contact_messages', id));
+  } catch (error) {
+    try {
+      handleFirestoreError(error, OperationType.DELETE, `contact_messages/${id}`);
+    } catch {
+      // Non-blocking cloud mirror
+    }
+  }
+}
+
+export interface CloudCatalogSeedSummary {
+  ok: boolean;
+  syncedArticles: number;
+  syncedCategories: number;
+  syncedOffers: number;
+  syncedMedia: number;
+  syncedJournalists: number;
+  error?: string;
+}
+
+/**
+ * Explicit admin-triggered synchronization of the current catalog into Firestore.
+ * Never called automatically on mount to preserve Firestore write quota.
+ */
+export async function seedCatalogToFirestore(payload: {
+  articles: Article[];
+  categories: CategoryItem[];
+  offers: SubscriptionOffer[];
+  media: MediaItem[];
+  journalists: Journalist[];
+}): Promise<CloudCatalogSeedSummary> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.emailVerified) {
+    return {
+      ok: false,
+      syncedArticles: 0,
+      syncedCategories: 0,
+      syncedOffers: 0,
+      syncedMedia: 0,
+      syncedJournalists: 0,
+      error:
+        'Connectez-vous avec votre compte Google administrateur vérifié pour synchroniser la base cloud.'
+    };
+  }
+
+  const operations: { col: string; id: string; data: Record<string, unknown> }[] = [];
+
+  for (const article of payload.articles) {
+    const id = sanitizeId(article.id);
+    operations.push({ col: 'articles', id, data: buildArticlePayload(article) });
+  }
+  for (const category of payload.categories) {
+    const id = sanitizeId(category.id);
+    operations.push({ col: 'categories', id, data: buildCategoryPayload(category) });
+  }
+  for (const offer of payload.offers) {
+    const id = sanitizeId(offer.id);
+    operations.push({ col: 'subscription_offers', id, data: buildOfferPayload(offer) });
+  }
+  for (const mediaItem of payload.media) {
+    const id = sanitizeId(mediaItem.id);
+    operations.push({ col: 'media_items', id, data: buildMediaPayload(mediaItem) });
+  }
+  for (const journalist of payload.journalists) {
+    const id = sanitizeId(journalist.id);
+    operations.push({ col: 'journalists', id, data: buildJournalistPayload(journalist) });
+  }
+
+  try {
+    const CHUNK_SIZE = 350;
+    for (let i = 0; i < operations.length; i += CHUNK_SIZE) {
+      const chunk = operations.slice(i, i + CHUNK_SIZE);
+      const batch = writeBatch(db);
+      for (const op of chunk) {
+        batch.set(doc(db, op.col, op.id), op.data);
+      }
+      await batch.commit();
+    }
+
+    return {
+      ok: true,
+      syncedArticles: payload.articles.length,
+      syncedCategories: payload.categories.length,
+      syncedOffers: payload.offers.length,
+      syncedMedia: payload.media.length,
+      syncedJournalists: payload.journalists.length
+    };
+  } catch (error) {
+    try {
+      handleFirestoreError(error, OperationType.WRITE, 'batch_catalog_sync');
+    } catch {
+      // Logged via handleFirestoreError
+    }
+    return {
+      ok: false,
+      syncedArticles: 0,
+      syncedCategories: 0,
+      syncedOffers: 0,
+      syncedMedia: 0,
+      syncedJournalists: 0,
+      error:
+        'Droits Firestore insuffisants ou erreur réseau. Vérifiez que vous êtes connecté avec votre compte Google administrateur.'
+    };
   }
 }

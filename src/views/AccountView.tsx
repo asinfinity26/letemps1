@@ -443,7 +443,7 @@ export function AccountView({ onSelectArticle, onNavigate }: AccountViewProps) {
                       Aucun abonnement actif
                     </h3>
                     <p className="text-xs text-[#4b5159] dark:text-slate-300">
-                      Souscrivez à partir de 1 200 FCFA (Hebdo), 4 000 FCFA (Mensuel) ou 10 000 FCFA (Commercial) pour lire tous les articles sans limite.
+                      Souscrivez à partir de 1 200 FCFA (Hebdo), 4 000 FCFA (Mensuel) ou 10 000 FCFA (Trimestriel) pour lire tous les articles sans limite.
                     </p>
                   </div>
                 )}

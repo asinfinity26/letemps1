@@ -428,7 +428,7 @@ export function PaywallView({
                   onClick={() => onNavigate('abonnement')}
                   className="w-full text-center text-[11px] font-semibold text-[#277898] dark:text-[#53b4d8] hover:underline cursor-pointer"
                 >
-                  Voir toutes les formules (Hebdo 1 200 / Mensuel 4 000 / Commercial 10 000) →
+                  Voir toutes les formules (Hebdo 1 200 / Mensuel 4 000 / Trimestriel 10 000) →
                 </button>
               </div>
             </div>

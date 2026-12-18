@@ -21,6 +21,10 @@
         "published_at": { "type": "string", "maxLength": 64 },
         "views": { "type": "integer" },
         "content": { "type": "string", "maxLength": 100000 },
+        "sourcePlatform": { "type": "string", "enum": ["facebook"] },
+        "sourceExternalId": { "type": "string", "maxLength": 200 },
+        "sourceUrl": { "type": "string", "maxLength": 1000 },
+        "gallery_images": { "type": "array" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [
@@ -258,6 +262,22 @@
         "grantedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "email", "grantedAt"]
+    },
+    "ContactMessage": {
+      "title": "ContactMessage",
+      "description": "Message envoyé à la rédaction depuis la page Contact (PII isolée : propriétaire ou administrateur uniquement).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "contactInfo": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "message": { "type": "string", "minLength": 5, "maxLength": 4000 },
+        "status": { "type": "string", "enum": ["new", "read", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerUid", "name", "contactInfo", "subject", "message", "status", "createdAt"]
     }
   },
   "firestore": {
@@ -300,6 +320,10 @@
     "/admins/{uid}": {
       "schema": { "$ref": "#/entities/AdminMember" },
       "description": "Registre RBAC des administrateurs (lecture et gestion réservées aux administrateurs)."
+    },
+    "/contact_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ContactMessage" },
+      "description": "Messages adressés à la rédaction depuis la page Contact (PII isolée : lecture/gestion par le propriétaire ou les administrateurs)."
     }
   }
 }

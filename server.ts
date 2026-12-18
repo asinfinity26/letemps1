@@ -18,6 +18,8 @@ import { SEED_OFFERS } from './src/data/demoSeed.ts';
 import type {
   ArticleStatus,
   CommentStatus,
+  ContactMessage,
+  ContactMessageStatus,
   PaymentProviderName,
   SubscriptionStatus,
   TeamActivity,
@@ -1081,6 +1083,107 @@ async function startServer() {
     } catch (error) {
       console.error('Update offer error:', error);
       res.status(500).json({ error: 'Erreur mise à jour offre.' });
+    }
+  });
+
+  // ------------------------------------------------------------------
+  // Contact Messages (Public submit, Admin-only inbox & moderation)
+  // ------------------------------------------------------------------
+  app.post('/api/contact', (req, res) => {
+    try {
+      const name = String(req.body?.name || '').trim().slice(0, 160);
+      const contactInfo = String(req.body?.contactInfo || '').trim().slice(0, 200);
+      const subject = String(req.body?.subject || 'Rédaction / Information').trim().slice(0, 160);
+      const message = String(req.body?.message || '').trim().slice(0, 4000);
+      const ownerUid =
+        typeof req.body?.ownerUid === 'string' && req.body.ownerUid.trim()
+          ? req.body.ownerUid.trim().slice(0, 128)
+          : undefined;
+
+      if (!name || contactInfo.length < 3 || message.length < 5) {
+        res.status(400).json({
+          ok: false,
+          error: 'Veuillez renseigner votre nom, vos coordonnées et un message d’au moins 5 caractères.'
+        });
+        return;
+      }
+
+      const result = repository.mutate(db => {
+        const created: ContactMessage = {
+          id: 'msg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          ownerUid,
+          name,
+          contactInfo,
+          subject: subject || 'Rédaction / Information',
+          message,
+          status: 'new',
+          createdAt: new Date().toISOString()
+        };
+        db.contactMessages = [created, ...(db.contactMessages || [])].slice(0, 200);
+        const activity = addActivity(
+          db,
+          name,
+          'a envoyé un message via la page Contact',
+          created.subject,
+          'comment'
+        );
+        return { message: created, activity };
+      });
+
+      res.status(201).json({ ok: true, ...result });
+    } catch (error) {
+      console.error('Contact message submit error:', error);
+      res.status(500).json({
+        ok: false,
+        error: 'Impossible d’enregistrer votre message pour le moment.'
+      });
+    }
+  });
+
+  app.get('/api/contact', requireAdminAccess, (_req, res) => {
+    const db = repository.getState();
+    res.json({
+      ok: true,
+      messages: [...(db.contactMessages || [])].sort((a, b) =>
+        b.createdAt.localeCompare(a.createdAt)
+      )
+    });
+  });
+
+  app.patch('/api/contact/:id', requireAdminAccess, (req: AdminAuthRequest, res) => {
+    try {
+      const rawStatus = String(req.body?.status || '').trim();
+      if (!['new', 'read', 'archived'].includes(rawStatus)) {
+        res.status(400).json({ ok: false, error: 'Statut de message invalide.' });
+        return;
+      }
+      const nextStatus = rawStatus as ContactMessageStatus;
+      const updated = repository.mutate(db => {
+        const idx = (db.contactMessages || []).findIndex(m => m.id === req.params.id);
+        if (idx === -1) return null;
+        db.contactMessages[idx] = { ...db.contactMessages[idx], status: nextStatus };
+        return db.contactMessages[idx];
+      });
+      if (!updated) {
+        res.status(404).json({ ok: false, error: 'Message introuvable.' });
+        return;
+      }
+      res.json({ ok: true, message: updated });
+    } catch (error) {
+      console.error('Update contact message error:', error);
+      res.status(500).json({ ok: false, error: 'Erreur mise à jour du message.' });
+    }
+  });
+
+  app.delete('/api/contact/:id', requireAdminAccess, (req, res) => {
+    try {
+      repository.mutate(db => {
+        db.contactMessages = (db.contactMessages || []).filter(m => m.id !== req.params.id);
+      });
+      res.json({ ok: true });
+    } catch (error) {
+      console.error('Delete contact message error:', error);
+      res.status(500).json({ ok: false, error: 'Erreur suppression du message.' });
     }
   });
 

@@ -521,21 +521,41 @@ function CgvContent({ onNavigate }: { onNavigate: (route: string) => void }) {
 }
 
 function ContactContent() {
-  const { addToast } = useNewsStore();
+  const { addToast, submitContactMessage } = useNewsStore();
   const [name, setName] = useState('');
   const [contactInfo, setContactInfo] = useState('');
   const [subject, setSubject] = useState('Rédaction / Information');
   const [message, setMessage] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !contactInfo.trim() || !message.trim()) {
-      addToast('Veuillez renseigner votre nom, vos coordonnées et votre message.', 'error');
+    setErrorMessage(null);
+    if (!name.trim() || contactInfo.trim().length < 3 || message.trim().length < 5) {
+      const err = 'Veuillez renseigner votre nom, vos coordonnées et un message d’au moins 5 caractères.';
+      setErrorMessage(err);
+      addToast(err, 'error');
       return;
     }
-    setSubmitted(true);
-    addToast('Votre message a bien été enregistré pour la rédaction de Le Temps.', 'success');
+
+    setIsSubmitting(true);
+    try {
+      const result = await submitContactMessage({
+        name: name.trim(),
+        contactInfo: contactInfo.trim(),
+        subject,
+        message: message.trim()
+      });
+      if (result.ok) {
+        setSubmitted(true);
+      } else {
+        setErrorMessage(result.error || 'Impossible d’enregistrer votre message pour le moment.');
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -646,7 +666,7 @@ function ContactContent() {
                 <span>Message envoyé avec succès</span>
               </div>
               <p className="text-xs text-emerald-900/80 dark:text-emerald-200/80 leading-relaxed">
-                Merci <strong>{name}</strong>. Votre demande concernant « <strong>{subject}</strong> » a bien été transmise à l’équipe de <strong>Les Éditions Le Temps</strong>. Nous vous répondrons dans les meilleurs délais.
+                Merci <strong>{name}</strong>. Votre demande concernant « <strong>{subject}</strong> » a bien été enregistrée et transmise à l’équipe de <strong>Les Éditions Le Temps</strong>. Nous vous répondrons dans les meilleurs délais.
               </p>
               <button
                 type="button"
@@ -654,6 +674,7 @@ function ContactContent() {
                   setName('');
                   setContactInfo('');
                   setMessage('');
+                  setErrorMessage(null);
                   setSubmitted(false);
                 }}
                 className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#277898] dark:text-[#53b4d8] hover:underline cursor-pointer"
@@ -663,6 +684,15 @@ function ContactContent() {
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4 text-xs">
+              {errorMessage && (
+                <div
+                  role="alert"
+                  className="p-3 rounded-sm bg-red-50 dark:bg-red-950/40 border border-red-300 dark:border-red-900/60 text-red-700 dark:text-red-300 text-xs font-medium"
+                >
+                  {errorMessage}
+                </div>
+              )}
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label
@@ -732,6 +762,7 @@ function ContactContent() {
                 <textarea
                   id="contact-message"
                   required
+                  minLength={5}
                   rows={5}
                   value={message}
                   onChange={e => setMessage(e.target.value)}
@@ -742,10 +773,11 @@ function ContactContent() {
 
               <button
                 type="submit"
-                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-sm bg-[#277898] hover:bg-[#111620] text-white text-xs font-bold uppercase tracking-[0.14em] transition-colors cursor-pointer"
+                disabled={isSubmitting}
+                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-sm bg-[#277898] hover:bg-[#111620] disabled:opacity-60 text-white text-xs font-bold uppercase tracking-[0.14em] transition-colors cursor-pointer"
               >
                 <Send className="w-3.5 h-3.5" />
-                <span>Envoyer le message</span>
+                <span>{isSubmitting ? 'Envoi en cours...' : 'Envoyer le message'}</span>
               </button>
             </form>
           )}

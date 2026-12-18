@@ -138,6 +138,19 @@ export interface TeamActivity {
   type: 'article' | 'comment' | 'media' | 'subscriber' | 'category' | 'journalist' | 'offer' | 'payment';
 }
 
+export type ContactMessageStatus = 'new' | 'read' | 'archived';
+
+export interface ContactMessage {
+  id: string;
+  ownerUid?: string;
+  name: string;
+  contactInfo: string;
+  subject: string;
+  message: string;
+  status: ContactMessageStatus;
+  createdAt: string;
+}
+
 export interface ToastMessage {
   id: string;
   message: string;
