@@ -39,7 +39,7 @@ export interface StoredUserRecord extends Omit<UserAccount, 'password'> {
   passwordHash: string;
 }
 
-export const CURRENT_SEED_VERSION = 3;
+export const CURRENT_SEED_VERSION = 4;
 
 export interface PersistedDatabase {
   seedVersion?: number;
@@ -147,15 +147,57 @@ export class FileRepository {
         const parsed = JSON.parse(raw) as Partial<PersistedDatabase>;
         const defaults = createInitialDatabase();
         let articles = Array.isArray(parsed.articles) && parsed.articles.length > 0 ? parsed.articles : defaults.articles;
+        let categories =
+          Array.isArray(parsed.categories) && parsed.categories.length > 0 ? parsed.categories : defaults.categories;
         let media = Array.isArray(parsed.media) && parsed.media.length > 0 ? parsed.media : defaults.media;
         const needsSeedUpgrade = !parsed.seedVersion || parsed.seedVersion < CURRENT_SEED_VERSION;
 
         if (needsSeedUpgrade) {
+          const refreshedArticleIds = new Set(['act-fb-3', 'fd-fb-4', 'fl-fb-1', 'fl-fb-2']);
+          const demotedOctoberIds = new Set(['act-1', 'eco-1', 'soc-1', 'fd-1', 'fl-1', 'sp-1', 'por-1', 'int-1']);
+          const defaultsArticleMap = new Map(defaults.articles.map(a => [a.id, a]));
+          articles = articles.map(existingArt => {
+            if (refreshedArticleIds.has(existingArt.id)) {
+              const latest = defaultsArticleMap.get(existingArt.id);
+              if (latest) {
+                return {
+                  ...existingArt,
+                  title: latest.title,
+                  excerpt: latest.excerpt,
+                  author: latest.author,
+                  image_url: latest.image_url,
+                  published_at: latest.published_at,
+                  is_featured: latest.is_featured
+                };
+              }
+            }
+            if (demotedOctoberIds.has(existingArt.id)) {
+              return { ...existingArt, is_featured: false };
+            }
+            return existingArt;
+          });
+
           const existingArticleIds = new Set(articles.map(a => a.id));
           const missingArticles = defaults.articles.filter(a => !existingArticleIds.has(a.id));
           if (missingArticles.length > 0) {
             articles = [...missingArticles, ...articles];
           }
+
+          const existingCategorySlugs = new Set(categories.map(c => c.slug));
+          const missingCategories = defaults.categories.filter(c => !existingCategorySlugs.has(c.slug));
+          if (missingCategories.length > 0) {
+            categories = [...categories, ...missingCategories];
+          }
+
+          const refreshedMediaIds = new Set(['med_fb_1', 'med_fb_2', 'med_fb_3', 'med_fb_4']);
+          const defaultsMediaMap = new Map(defaults.media.map(m => [m.id, m]));
+          media = media.map(existingMedia => {
+            if (refreshedMediaIds.has(existingMedia.id)) {
+              const latest = defaultsMediaMap.get(existingMedia.id);
+              if (latest) return { ...latest };
+            }
+            return existingMedia;
+          });
           const existingMediaIds = new Set(media.map(m => m.id));
           const missingMedia = defaults.media.filter(m => !existingMediaIds.has(m.id));
           if (missingMedia.length > 0) {
@@ -184,7 +226,7 @@ export class FileRepository {
           users: normalizedUsers,
           guestAccesses: Array.isArray(parsed.guestAccesses) ? parsed.guestAccesses : [],
           journalists: Array.isArray(parsed.journalists) && parsed.journalists.length > 0 ? parsed.journalists : defaults.journalists,
-          categories: Array.isArray(parsed.categories) && parsed.categories.length > 0 ? parsed.categories : defaults.categories,
+          categories,
           media,
           comments: Array.isArray(parsed.comments) ? parsed.comments : defaults.comments,
           offers: normalizedOffers,

@@ -28,6 +28,7 @@ import { LoginView } from './views/LoginView';
 import { RegisterView } from './views/RegisterView';
 import { AuthGateView } from './views/AuthGateView';
 import { LegalView } from './views/LegalView';
+import { PaymentReturnView } from './views/PaymentReturnView';
 
 import { StoreProvider, useNewsStore } from './data/store';
 import { BRAND_ASSETS } from './data/mockData';
@@ -55,6 +56,7 @@ function AppContent() {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isRadioPlaying, setIsRadioPlaying] = useState(false);
   const [showRadioWidget, setShowRadioWidget] = useState(false);
+  const [paymentReturnQuery, setPaymentReturnQuery] = useState<string>('');
 
   const [theme, setTheme] = useState<'dark' | 'light'>(() => {
     if (typeof window !== 'undefined') {
@@ -79,8 +81,18 @@ function AppContent() {
 
   useEffect(() => {
     const handleHash = () => {
+      if (window.location.pathname === '/paiement-retour') {
+        setPaymentReturnQuery(window.location.search || '');
+        setCurrentRoute('paiement-retour');
+        return;
+      }
       const hash = window.location.hash.replace('#/', '').replace('#', '');
-      if (hash.startsWith('article/')) {
+      if (hash.startsWith('paiement-retour')) {
+        const qIndex = hash.indexOf('?');
+        const query = qIndex >= 0 ? hash.slice(qIndex) : window.location.search || '';
+        setPaymentReturnQuery(query);
+        setCurrentRoute('paiement-retour');
+      } else if (hash.startsWith('article/')) {
         const id = hash.replace('article/', '');
         setSelectedArticleId(id);
         setCurrentRoute('article');
@@ -207,15 +219,17 @@ function AppContent() {
     }
   };
 
+  const isEditorialStaff = currentRole === 'administrateur' || currentRole === 'redacteur';
+
   const candidateArticle = articles.find(a => a.id === selectedArticleId);
   const selectedArticle =
-    candidateArticle && (candidateArticle.status === 'published' || currentRole === 'administrateur')
+    candidateArticle && (candidateArticle.status === 'published' || isEditorialStaff)
       ? candidateArticle
       : undefined;
 
   const candidatePaywallArticle = articles.find(a => a.id === paywallArticleId);
   const paywallArticle =
-    candidatePaywallArticle && (candidatePaywallArticle.status === 'published' || currentRole === 'administrateur')
+    candidatePaywallArticle && (candidatePaywallArticle.status === 'published' || isEditorialStaff)
       ? candidatePaywallArticle
       : undefined;
 
@@ -388,11 +402,20 @@ function AppContent() {
               <KiosqueView
                 editions={editions}
                 onNavigate={handleNavigate}
+                onSelectArticle={handleSelectArticle}
               />
             )}
 
             {currentRoute === 'abonnement' && (
               <AbonnementView onNavigate={handleNavigate} />
+            )}
+
+            {currentRoute === 'paiement-retour' && (
+              <PaymentReturnView
+                queryString={paymentReturnQuery}
+                onNavigate={handleNavigate}
+                onOpenArticle={openArticleDirect}
+              />
             )}
 
             {currentRoute === 'login' && (

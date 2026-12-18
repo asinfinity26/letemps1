@@ -160,7 +160,8 @@ export function RubricView({ slug, articles, onSelectArticle, onBack }: RubricVi
                       src={article.image_url}
                       alt={article.title}
                       aspectClassName="aspect-[16/10]"
-                      className="border border-[#e3e0d6] dark:border-[#232a38]"
+                      imgClassName="object-contain object-center"
+                      className="border border-[#e3e0d6] dark:border-[#232a38] bg-[#ece8df] dark:bg-[#121722]"
                     />
                   ) : (
                     <div className="aspect-[16/10] bg-[#f3f1ec] dark:bg-[#171d29] flex items-center justify-center border border-[#e3e0d6] dark:border-[#232a38]">
@@ -192,7 +193,7 @@ export function RubricView({ slug, articles, onSelectArticle, onBack }: RubricVi
                 <div className="pt-2 flex items-center justify-between text-[11px] text-[#6e747c] dark:text-slate-400 gap-2">
                   <div className="flex items-center space-x-2 min-w-0">
                     <span className="font-semibold text-[#111315] dark:text-slate-200 truncate">
-                      {article.author}
+                      {article.author?.trim() || formatDateFr(article.published_at)}
                     </span>
                     <span className="hidden sm:inline">· {calculateReadingTime(article.content)} min</span>
                   </div>

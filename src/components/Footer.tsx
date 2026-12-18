@@ -82,15 +82,15 @@ export function Footer({ onNavigate }: FooterProps) {
           <h3 className="text-[10px] font-bold uppercase tracking-[0.22em] text-slate-400 mb-4">
             Rubriques
           </h3>
-          <ul className="space-y-2.5">
-            {categories.slice(0, 8).map(rubric => (
+          <ul className="grid grid-cols-2 gap-x-4 gap-y-2.5">
+            {categories.map(rubric => (
               <li key={rubric.slug}>
                 <button
                   onClick={() => onNavigate(`rubrique:${rubric.slug}`)}
-                  className="text-slate-300 hover:text-white transition-colors text-xs font-medium inline-flex items-center gap-1.5 text-left cursor-pointer group"
+                  className="text-slate-300 hover:text-white transition-colors text-xs font-medium inline-flex items-center gap-1 text-left cursor-pointer group"
                 >
                   <span>{rubric.name}</span>
-                  <ArrowUpRight className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity text-[#53b4d8]" />
+                  <ArrowUpRight className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity text-[#53b4d8] shrink-0" />
                 </button>
               </li>
             ))}

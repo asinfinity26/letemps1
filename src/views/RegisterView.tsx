@@ -20,7 +20,7 @@ import { useNewsStore } from '../data/store';
 
 interface RegisterViewProps {
   onNavigate: (route: string) => void;
-  onPostAuth?: (role: 'administrateur' | 'lecteur') => boolean | void;
+  onPostAuth?: (role: 'administrateur' | 'redacteur' | 'lecteur') => boolean | void;
 }
 
 export function RegisterView({ onNavigate, onPostAuth }: RegisterViewProps) {
@@ -38,12 +38,12 @@ export function RegisterView({ onNavigate, onPostAuth }: RegisterViewProps) {
   const [isSuccess, setIsSuccess] = useState(false);
   const [usedGoogle, setUsedGoogle] = useState(false);
 
-  const redirectAfterAuth = (role: 'administrateur' | 'lecteur') => {
+  const redirectAfterAuth = (role: 'administrateur' | 'redacteur' | 'lecteur') => {
     setTimeout(() => {
       if (onPostAuth && onPostAuth(role) === true) {
         return;
       }
-      onNavigate(role === 'administrateur' ? 'redaction' : 'mon-compte');
+      onNavigate(role === 'administrateur' || role === 'redacteur' ? 'redaction' : 'mon-compte');
     }, 900);
   };
 

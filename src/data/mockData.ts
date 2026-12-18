@@ -44,7 +44,7 @@ export interface Edition {
 
 export const BRAND_ASSETS = {
   logo: "https://media.base44.com/images/public/6ad350161b96842a13df8530/0b2eaf42e_logo.png/v1/fit/w_180,h_180/0b2eaf42e_logo.png",
-  uneDuJour: "/assets/aistudio/WhatsApp_Image_2026-10-27_at_10.24.09_7a5e07ea.jpeg",
+  uneDuJour: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.07__2__672fd472.jpeg",
   bannerOfficial: "/assets/aistudio/eee_ec1e55e0.png",
   featuredVideoId: "MfhiKVQy0no",
   contactEmail: "redaction@letemps.ci",
@@ -62,6 +62,8 @@ export const RUBRICS: Rubric[] = [
   { slug: "sport", name: "Sport", section: "Le Temps 18h", color: "#0029C0" },
   { slug: "portraits", name: "Portraits", section: "Le Temps 18h", color: "#4B2354" },
   { slug: "international", name: "International", section: "Le Temps 18h", color: "#800020" },
+  { slug: "sante", name: "Santé", section: "Le Temps 18h", color: "#D6336C" },
+  { slug: "revue-de-presse", name: "Revue de presse", section: "Le Temps 18h", color: "#277898" },
   { slug: "le-grand-format", name: "Le Grand Moment", section: "Émission", color: "#0047FF", videoFormat: true },
   { slug: "cmon-crush", name: "C'mon Crush", section: "Émission", color: "#E51A1A", videoFormat: true },
   { slug: "tranche-de-vie", name: "Tranches de vie", section: "Émission", color: "#277898", videoFormat: true },
@@ -76,17 +78,45 @@ export const INITIAL_ARTICLES: Article[] = [
   // ================= ACTUALITÉ =================
   {
     id: "act-fb-3",
-    title: "Le Temps : découvrez notre nouveau site internet le 17 décembre 2026",
-    excerpt: "Du papier à l'écran, l'information reste notre priorité. Le Temps franchit une nouvelle étape et se rapproche encore plus de vous.",
+    title: "Le Temps, toujours plus proche de vous : découvrez notre nouveau site internet le 17 décembre 2026",
+    excerpt: "Du papier à l’écran, l’information reste notre priorité. Le Temps franchit une nouvelle étape et se rapproche encore plus de vous.",
     category: "Actualité",
-    author: "Rédaction Le Temps",
-    image_url: "/assets/aistudio/3_e210e1a5.jpg",
+    author: "",
+    image_url: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.03__2__c20d80e1.jpeg",
     is_premium: false,
     status: "published",
     is_featured: true,
-    published_at: "2026-12-17T12:00:00",
-    views: 5420,
-    content: "<p>Du papier à l'écran, l'information reste notre priorité.</p><p><em>Le Temps</em> franchit une nouvelle étape et se rapproche encore plus de vous.</p><p>Rendez-vous le 17 décembre 2026 pour découvrir notre nouveau site internet.</p>"
+    published_at: "2026-12-18T11:30:00",
+    views: 5840,
+    content: "<p>Du papier à l’écran, l’information reste notre priorité.</p><p><em>Le Temps</em> franchit une nouvelle étape et se rapproche encore plus de vous avec le lancement de son nouveau site internet le 17 décembre 2026.</p>"
+  },
+  {
+    id: "act-dec-2",
+    title: "Bingerville : une caravane de solidarité au profit des enfants vulnérables",
+    excerpt: "Une caravane de solidarité a été organisée à Bingerville au profit des enfants vulnérables.",
+    category: "Actualité",
+    author: "",
+    image_url: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.08__3__516a8f2c.jpeg",
+    is_premium: false,
+    status: "published",
+    is_featured: true,
+    published_at: "2026-12-16T10:00:00",
+    views: 4920,
+    content: "<p>À Bingerville, une caravane de solidarité s’est mobilisée au profit des enfants vulnérables.</p><p>Retrouvez l’ensemble des détails dans <em>Le Temps 18H</em>.</p>"
+  },
+  {
+    id: "act-dec-3",
+    title: "Hommage à Laurent Gbagbo : Mme Nadiany Bamba Gbagbo marraine de l’événement au siège du PPA-CI",
+    excerpt: "La Ligue des Femmes du PPA-CI organise une journée d’hommage au Président Laurent Gbagbo, sous le parrainage de Mme Nadiany Bamba Gbagbo au siège du PPA-CI à la Riviera 3.",
+    category: "Actualité",
+    author: "",
+    image_url: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.17_6eeee07e.jpeg",
+    is_premium: false,
+    status: "published",
+    is_featured: false,
+    published_at: "2026-12-12T10:00:00",
+    views: 5310,
+    content: "<p>La Ligue des Femmes du PPA-CI a dédié une journée d’hommage au Président Laurent Gbagbo au siège du parti à la Riviera 3, avec Mme Nadiany Bamba Gbagbo comme marraine de l’événement.</p>"
   },
   {
     id: "act-1",
@@ -98,7 +128,7 @@ export const INITIAL_ARTICLES: Article[] = [
     youtube_url: "https://www.youtube.com/watch?v=ePYghfDPMIw",
     is_premium: false,
     status: "published",
-    is_featured: true,
+    is_featured: false,
     published_at: "2026-10-27T08:30:00",
     views: 6420,
     content: "<p>Les autorités ivoiriennes intensifient la lutte contre l'orpaillage clandestin dans les bassins fluviaux du Nord. Sur le fleuve Bagoué, une vaste intervention coordonnée a abouti à la destruction immédiate de dix dragues artisanales opérant en totale infraction.</p><p>Ce coup de filet s'inscrit dans un plan national de préservation des ressources hydriques et de restauration des écosystèmes menacés par l'utilisation abusive de produits chimiques dans les zones d'extraction.</p>"
@@ -184,7 +214,7 @@ export const INITIAL_ARTICLES: Article[] = [
     image_url: "/assets/aistudio/WhatsApp_Image_2026-10-27_at_10.24.09__1__f23abd1e.jpeg",
     is_premium: true,
     status: "published",
-    is_featured: true,
+    is_featured: false,
     published_at: "2026-10-27T07:15:00",
     views: 5230,
     content: "<p>Le ministère des Ressources animales et halieutiques a officialisé ce matin le déblocage de 700 millions de francs CFA au bénéfice des coopératives d'éleveurs affectées par les récentes sécheresses dans le septentrion ivoirien.</p><p>Ce plan d'urgence comprend des indemnisations directes, l'accès à des aliments pour bétail subventionnés et un accompagnement vétérinaire renforcé.</p>"
@@ -270,7 +300,7 @@ export const INITIAL_ARTICLES: Article[] = [
     image_url: "/assets/aistudio/WhatsApp_Image_2026-10-27_at_10.24.10_8a261ab6.jpeg",
     is_premium: false,
     status: "published",
-    is_featured: true,
+    is_featured: false,
     published_at: "2026-10-27T09:00:00",
     views: 4720,
     content: "<p>Trop longtemps reléguée au second plan, la santé mentale fait l'objet d'une vaste campagne nationale de sensibilisation à Abidjan et dans les capitales régionales.</p><p>Les praticiens insistent sur l'écoute précoce, la formation du personnel de santé communautaire et l'élimination des préjugés qui entravent la consultation médicale.</p>"
@@ -348,18 +378,116 @@ export const INITIAL_ARTICLES: Article[] = [
 
   // ================= FAITS DIVERS =================
   {
-    id: "fd-fb-4",
-    title: "Cocody : le restaurant de Yvidero ravagé par un incendie",
-    excerpt: "Le restaurant La Terracota, propriété de l'animatrice ivoirienne Yvidero, a été ravagé par un incendie le dimanche 13 décembre 2026, alors que l'établissement accueillait des clients à l'occasion de son traditionnel brunch dominical.",
+    id: "fd-dec-1",
+    title: "Adjamé : il vole 7,26 millions FCFA et perd tout aux paris sportifs en quelques heures",
+    excerpt: "À Adjamé, un individu interpellé après avoir dérobé 7,26 millions FCFA qu’il a intégralement perdus aux paris sportifs en quelques heures.",
     category: "Faits divers",
-    author: "Rédaction Le Temps",
-    image_url: "/assets/aistudio/4_275e8f05.jpg",
+    author: "",
+    image_url: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.06__3__7762794e.jpeg",
     is_premium: false,
     status: "published",
     is_featured: true,
-    published_at: "2026-12-13T20:00:00",
-    views: 6850,
-    content: "<p>Le restaurant La Terracota, propriété de l'animatrice ivoirienne Yvidero, a été ravagé par un incendie le dimanche 13 décembre 2026, alors que l'établissement accueillait des clients à l'occasion de son traditionnel brunch dominical.</p><p>Selon les explications de l'animatrice, le sinistre s'est déclaré après le brunch. Des clients, des riverains et des passants se sont mobilisés spontanément avant même l'arrivée des sapeurs-pompiers pour tenter de contenir les flammes.</p><p>Le bilan humain est nul : aucune perte en vie humaine ni aucun blessé n'est à déplorer. Les dégâts matériels sont importants, mais leur ampleur exacte n'a pas encore été chiffrée. L'origine du feu reste inconnue à ce stade.</p><p>Yvidero a pris la parole sur sa page Facebook pour remercier ceux qui se sont mobilisés. « Les biens matériels se reconstruisent, mais la vie humaine n'a pas de prix », a-t-elle déclaré, assurant que « l'histoire de La Terracota ne s'arrête pas ici ».</p>"
+    published_at: "2026-12-18T11:10:00",
+    views: 7890,
+    content: "<p>Faits divers à Adjamé : un individu a dérobé la somme de 7,26 millions FCFA avant de tout perdre aux paris sportifs en l’espace de quelques heures.</p>"
+  },
+  {
+    id: "fd-fb-4",
+    title: "Cocody : le restaurant de Yvidero ravagé par un incendie",
+    excerpt: "Le restaurant La Terracota, propriété de l’animatrice ivoirienne Yvidero, a été ravagé par un incendie à Cocody.",
+    category: "Faits divers",
+    author: "",
+    image_url: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.03__3__7122bf88.jpeg",
+    is_premium: false,
+    status: "published",
+    is_featured: true,
+    published_at: "2026-12-17T15:00:00",
+    views: 7450,
+    content: "<p>Le restaurant La Terracota, propriété de l’animatrice ivoirienne Yvidero, a été ravagé par un incendie le dimanche 13 décembre 2026 à Cocody, alors que l’établissement accueillait des clients à l’occasion de son traditionnel brunch dominical.</p><p>Des clients, des riverains et des passants se sont mobilisés spontanément avant l’arrivée des sapeurs-pompiers pour contenir les flammes. Aucune perte en vie humaine ni aucun blessé n’est à déplorer, mais les dégâts matériels sont importants.</p>"
+  },
+  {
+    id: "fd-dec-3",
+    title: "Un policier poursuivi pour détournement de plus d’un milliard de francs",
+    excerpt: "Un policier est poursuivi pour détournement de plus d’un milliard de francs CFA.",
+    category: "Faits divers",
+    author: "",
+    image_url: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.12__1__196a3523.jpeg",
+    is_premium: false,
+    status: "published",
+    is_featured: false,
+    published_at: "2026-12-16T14:00:00",
+    views: 6810,
+    content: "<p>Un policier fait l’objet de poursuites pour le détournement présumé de plus d’un milliard de francs CFA. Retrouvez l’enquête complète dans <em>Le Temps Week-end N° 24</em>.</p>"
+  },
+  {
+    id: "fd-dec-4",
+    title: "Angré : un livreur écrasé par un camion après un contrôle de police à Abidjan",
+    excerpt: "Drame routier à Angré où un livreur a été écrasé par un camion à la suite d’un contrôle de police à Abidjan.",
+    category: "Faits divers",
+    author: "",
+    image_url: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.17__3__dc739e39.jpeg",
+    is_premium: false,
+    status: "published",
+    is_featured: false,
+    published_at: "2026-12-15T12:00:00",
+    views: 6120,
+    content: "<p>Un accident mortel est survenu à Angré, à Abidjan : un livreur a été écrasé par un camion à la suite d’un contrôle de police.</p>"
+  },
+  {
+    id: "fd-dec-5",
+    title: "Abobo : un Ivoirien interpellé avec l’appui du FBI",
+    excerpt: "À Abobo, un ressortissant ivoirien a été interpellé dans le cadre d’une opération menée avec l’appui du FBI.",
+    category: "Faits divers",
+    author: "",
+    image_url: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.18__1__11d089f7.jpeg",
+    is_premium: false,
+    status: "published",
+    is_featured: false,
+    published_at: "2026-12-14T11:00:00",
+    views: 5790,
+    content: "<p>Un Ivoirien a été interpellé dans la commune d’Abobo au terme d’une coopération policière menée avec l’appui du FBI.</p>"
+  },
+  {
+    id: "fd-dec-6",
+    title: "Abidjan : plus de 300 accidents en trois jours",
+    excerpt: "Alerte sécurité routière à Abidjan avec un bilan préoccupant de plus de 300 accidents recensés en trois jours.",
+    category: "Faits divers",
+    author: "",
+    image_url: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.18__3__3078d4b4.jpeg",
+    is_premium: false,
+    status: "published",
+    is_featured: false,
+    published_at: "2026-12-13T11:00:00",
+    views: 5340,
+    content: "<p>Plus de 300 accidents de la circulation ont été enregistrés en trois jours dans le district d’Abidjan, appelant à une vigilance accrue sur les axes routiers.</p>"
+  },
+  {
+    id: "fd-dec-7",
+    title: "Tanda : un homme retrouvé mort après un incendie dans son studio",
+    excerpt: "À Tanda, un homme a été retrouvé sans vie après un incendie survenu dans son studio.",
+    category: "Faits divers",
+    author: "",
+    image_url: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.20__1__63c50dab.jpeg",
+    is_premium: false,
+    status: "published",
+    is_featured: false,
+    published_at: "2026-12-11T10:00:00",
+    views: 4680,
+    content: "<p>Un drame s’est produit à Tanda où un homme a été retrouvé mort à la suite d’un incendie qui s’est déclaré dans son studio.</p>"
+  },
+  {
+    id: "fd-dec-8",
+    title: "Yopougon : un gbaka fait deux morts, le conducteur interpellé",
+    excerpt: "Un grave accident impliquant un minicar de transport « gbaka » a fait deux morts à Yopougon ; le conducteur a été interpellé.",
+    category: "Faits divers",
+    author: "",
+    image_url: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.21__1__ff393309.jpeg",
+    is_premium: false,
+    status: "published",
+    is_featured: false,
+    published_at: "2026-12-10T10:00:00",
+    views: 5110,
+    content: "<p>Un accident impliquant un gbaka à Yopougon a coûté la vie à deux personnes. Le conducteur du véhicule a été interpellé par les forces de l’ordre.</p>"
   },
   {
     id: "fd-1",
@@ -370,7 +498,7 @@ export const INITIAL_ARTICLES: Article[] = [
     image_url: "/assets/aistudio/WhatsApp_Image_2026-10-25_at_11.20.11_ec9fcce6.jpeg",
     is_premium: false,
     status: "published",
-    is_featured: true,
+    is_featured: false,
     published_at: "2026-10-27T10:15:00",
     views: 4590,
     content: "<p>Une mission nocturne a permis de surprendre un réseau d'orpaillage clandestin dissimulé dans une zone forestière protégée. Tout le matériel a été saisi et remis au parquet compétent.</p>"
@@ -448,32 +576,116 @@ export const INITIAL_ARTICLES: Article[] = [
 
   // ================= FLASH INFO =================
   {
-    id: "fl-fb-1",
-    title: "Hommage : les mots de Marie Odette Lorougnon pour Gbagbo",
-    excerpt: "À lire dans Le Temps 18H : l'hommage de Marie Odette Lorougnon pour Gbagbo, le cri de détresse des victimes de Koumassi-Campement, la stratégie du CSP au PPA-CI et l'intérêt de l'AC Milan pour Amad Diallo.",
+    id: "fl-dec-1",
+    title: "Xénophobie et préférence nationale : le gouvernement mis en garde",
+    excerpt: "Xénophobie et préférence nationale : le gouvernement mis en garde. On vous explique dans Le Temps 18H.",
     category: "Flash info",
-    author: "Rédaction Le Temps",
-    image_url: "/assets/aistudio/1_f1f4cdb2.jpg",
+    author: "",
+    image_url: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.06__1__478e39e9.jpeg",
     is_premium: false,
     status: "published",
     is_featured: true,
-    published_at: "2026-12-17T11:30:00",
-    views: 7640,
-    content: "<p><strong>À lire dans Le Temps 18H :</strong> Hommage, les mots de Marie Odette Lorougnon pour Gbagbo.</p><h3>Également à la Une :</h3><ul><li><strong>Alerte / 7 mois après le déguerpissement :</strong> Le cri de détresse des victimes de Koumassi-Campement</li><li>« Nous sommes livrés à nous-mêmes »</li><li>« Nos familles sont dispersées »</li><li><strong>Fonctionnement du PPA-CI :</strong> Le CSP affine sa stratégie</li><li><strong>Football :</strong> L'AC Milan veut Amad Diallo</li></ul><p><strong>À acheter à 200 FCFA</strong> par Wave ou Orange Money : <strong>0778406536</strong>.</p>"
+    published_at: "2026-12-18T11:20:00",
+    views: 8420,
+    content: "<p><strong>Flash infos — Le Temps 18H :</strong> Xénophobie et préférence nationale : le gouvernement mis en garde.</p><p>Retrouvez l’analyse et les explications complètes dans l’édition <em>Le Temps 18H</em>.</p>"
+  },
+  {
+    id: "fl-dec-2",
+    title: "Du plomb dans des produits de consommation : enfants et femmes enceintes exposés",
+    excerpt: "Présence de plomb dans des produits de consommation : les enfants et les femmes enceintes exposés. On vous explique dans Le Temps 18H.",
+    category: "Flash info",
+    author: "",
+    image_url: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.06_c474e748.jpeg",
+    is_premium: false,
+    status: "published",
+    is_featured: true,
+    published_at: "2026-12-18T10:45:00",
+    views: 7680,
+    content: "<p><strong>Flash infos — Le Temps 18H :</strong> Du plomb détecté dans des produits de consommation, exposant particulièrement les enfants et les femmes enceintes.</p><p>Retrouvez le dossier explicatif complet dans <em>Le Temps 18H</em>.</p>"
+  },
+  {
+    id: "fl-fb-1",
+    title: "Hommage : les mots de Marie Odette Lorougnon pour Gbagbo",
+    excerpt: "À lire dans Le Temps 18H : l’hommage de Marie Odette Lorougnon pour Gbagbo, le cri de détresse des victimes de Koumassi-Campement, la stratégie du CSP au PPA-CI et l’intérêt de l’AC Milan pour Amad Diallo.",
+    category: "Flash info",
+    author: "",
+    image_url: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.03_26873bfc.jpeg",
+    is_premium: false,
+    status: "published",
+    is_featured: true,
+    published_at: "2026-12-17T18:00:00",
+    views: 7940,
+    content: "<p><strong>À lire dans Le Temps 18H :</strong> Hommage, les mots de Marie Odette Lorougnon pour Gbagbo.</p><h3>Également à la Une :</h3><ul><li><strong>Alerte / 7 mois après le déguerpissement :</strong> Le cri de détresse des victimes de Koumassi-Campement</li><li>« Nous sommes livrés à nous-mêmes »</li><li>« Nos familles sont dispersées »</li><li><strong>Fonctionnement du PPA-CI :</strong> Le CSP affine sa stratégie</li><li><strong>Football :</strong> L’AC Milan veut Amad Diallo</li></ul><p><strong>À acheter à 200 FCFA</strong> par Wave ou Orange Money : <strong>0778406536</strong>.</p>"
   },
   {
     id: "fl-fb-2",
-    title: "Côte d'Ivoire : le gouvernement annonce la dissolution du CEPICI",
-    excerpt: "Réuni en Conseil des ministres ce mercredi 16 décembre 2026, le gouvernement ivoirien a adopté un décret portant dissolution du Centre de promotion des investissements en Côte d'Ivoire (CEPICI) dans sa forme actuelle.",
+    title: "Côte d’Ivoire : le gouvernement annonce la dissolution du Centre de promotion des investissements (CEPICI)",
+    excerpt: "Réuni en Conseil des ministres, le gouvernement ivoirien a annoncé la dissolution du Centre de promotion des investissements en Côte d’Ivoire (CEPICI) dans sa forme actuelle.",
     category: "Flash info",
-    author: "Rédaction Le Temps",
-    image_url: "/assets/aistudio/2_334514a9.jpg",
+    author: "",
+    image_url: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.03__1__b2eaa916.jpeg",
     is_premium: false,
     status: "published",
     is_featured: true,
     published_at: "2026-12-16T18:00:00",
-    views: 7320,
-    content: "<p>Réuni en Conseil des ministres ce mercredi 16 décembre 2026, le gouvernement ivoirien a adopté un décret portant dissolution du Centre de promotion des investissements en Côte d'Ivoire (CEPICI) dans sa forme actuelle.</p><p>La nouvelle entité conservera la dénomination CEPICI, ainsi que les missions, les activités et le patrimoine de l'établissement dissous. La principale évolution concerne son statut juridique : le CEPICI, jusque-là établissement public à caractère administratif, deviendra un établissement public de type particulier, doté d'une autonomie de financement et de gestion renforcée.</p><p>Le porte-parole du gouvernement, Amadou Coulibaly, a assuré qu'aucune interruption ne sera observée dans le traitement des dossiers des investisseurs.</p>"
+    views: 7590,
+    content: "<p>Réuni en Conseil des ministres, le gouvernement ivoirien a adopté un décret portant dissolution du Centre de promotion des investissements en Côte d’Ivoire (CEPICI) dans sa forme actuelle.</p><p>La nouvelle entité conservera la dénomination CEPICI, ainsi que les missions, les activités et le patrimoine de l’établissement dissous, tout en évoluant vers un établissement public de type particulier doté d’une autonomie de gestion renforcée.</p>"
+  },
+  {
+    id: "fl-dec-5",
+    title: "Taekwondo : Jean-Marc Yacé réélu pour 4 ans",
+    excerpt: "Taekwondo : Jean-Marc Yacé a été réélu pour un nouveau mandat de 4 ans.",
+    category: "Flash info",
+    author: "",
+    image_url: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.08_75d2ae5a.jpeg",
+    is_premium: false,
+    status: "published",
+    is_featured: false,
+    published_at: "2026-12-15T18:00:00",
+    views: 5420,
+    content: "<p><strong>Flash info :</strong> Jean-Marc Yacé a été réélu pour un nouveau mandat de 4 ans à la tête du taekwondo ivoirien.</p>"
+  },
+  {
+    id: "fl-dec-6",
+    title: "Transit maritime en Côte d’Ivoire : rien ne va plus dans le secteur portuaire",
+    excerpt: "Transit maritime en Côte d’Ivoire : rien ne va plus dans le secteur portuaire. On vous explique dans Le Temps 18H.",
+    category: "Flash info",
+    author: "",
+    image_url: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.19__2__56def036.jpeg",
+    is_premium: false,
+    status: "published",
+    is_featured: false,
+    published_at: "2026-12-14T18:00:00",
+    views: 5890,
+    content: "<p><strong>Flash infos — Le Temps 18H :</strong> Tensions et difficultés majeures dans le transit maritime et le secteur portuaire en Côte d’Ivoire.</p><p>Retrouvez l’intégralité du dossier dans <em>Le Temps 18H</em>.</p>"
+  },
+  {
+    id: "fl-dec-7",
+    title: "À 3 ans de la présidentielle en CI : comment Ouattara veut positionner son petit frère",
+    excerpt: "À 3 ans de la présidentielle en Côte d’Ivoire : comment Ouattara veut positionner son petit frère. On vous explique dans Le Temps 18H.",
+    category: "Flash info",
+    author: "",
+    image_url: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.19_dc28701c.jpeg",
+    is_premium: false,
+    status: "published",
+    is_featured: false,
+    published_at: "2026-12-13T18:00:00",
+    views: 6910,
+    content: "<p><strong>Flash infos — Le Temps 18H :</strong> À trois ans de l’élection présidentielle en Côte d’Ivoire, décryptage des équilibres politiques et du positionnement au sommet de l’État.</p>"
+  },
+  {
+    id: "fl-dec-8",
+    title: "Chantage sexuel en CI et au Nigeria : comment le FBI traque les criminels",
+    excerpt: "Chantage sexuel en Côte d’Ivoire et au Nigeria : comment le FBI traque les criminels. On vous explique dans Le Temps 18H.",
+    category: "Flash info",
+    author: "",
+    image_url: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.20__2__13b8cbf9.jpeg",
+    is_premium: false,
+    status: "published",
+    is_featured: false,
+    published_at: "2026-12-11T18:00:00",
+    views: 6150,
+    content: "<p><strong>Flash infos — Le Temps 18H :</strong> Enquête sur les réseaux de chantage sexuel en ligne opérant en Côte d’Ivoire et au Nigeria et les méthodes de traque déployées par le FBI.</p>"
   },
   {
     id: "fl-1",
@@ -484,7 +696,7 @@ export const INITIAL_ARTICLES: Article[] = [
     image_url: "/assets/aistudio/WhatsApp_Image_2026-10-27_at_10.24.09__2__c038ab66.jpeg",
     is_premium: false,
     status: "published",
-    is_featured: true,
+    is_featured: false,
     published_at: "2026-10-27T11:00:00",
     views: 7100,
     content: "<p>L'Office National de l'État Civil et de l'Identification a dévoilé ce matin sa nouvelle application mobile grand public. Objectif : dématérialiser les demandes et fluidifier la délivrance des pièces officielles.</p>"
@@ -570,7 +782,7 @@ export const INITIAL_ARTICLES: Article[] = [
     image_url: "/assets/aistudio/WhatsApp_Image_2026-10-27_at_10.24.11_3cfe6931.jpeg",
     is_premium: false,
     status: "published",
-    is_featured: true,
+    is_featured: false,
     published_at: "2026-10-27T12:00:00",
     views: 8200,
     content: "<p>La prestigieuse distinction individuelle suscite un engouement planétaire. Notre rédaction décortique les statistiques des meilleurs buteurs et créateurs de jeu en lice pour le sacre ultime.</p>"
@@ -648,6 +860,76 @@ export const INITIAL_ARTICLES: Article[] = [
 
   // ================= PORTRAITS =================
   {
+    id: "por-dec-1",
+    title: "Charlette N’Guessan : l’Ivoirienne qui met l’intelligence artificielle au service de l’Afrique",
+    excerpt: "Portrait de Charlette N’Guessan, l’ingénieure ivoirienne qui met l’intelligence artificielle au service de l’Afrique.",
+    category: "Portraits",
+    author: "",
+    image_url: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.06__2__228ebbd1.jpeg",
+    is_premium: false,
+    status: "published",
+    is_featured: true,
+    published_at: "2026-12-18T11:00:00",
+    views: 7140,
+    content: "<p>Portrait consacré à Charlette N’Guessan, pionnière ivoirienne reconnue pour ses travaux mettant l’intelligence artificielle au service du continent africain.</p>"
+  },
+  {
+    id: "por-dec-2",
+    title: "Fally Ipupa, l’aigle de la musique africaine",
+    excerpt: "Portrait de Fally Ipupa, figure majeure de la scène musicale africaine et internationale.",
+    category: "Portraits",
+    author: "",
+    image_url: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.08__1__9597fd63.jpeg",
+    is_premium: false,
+    status: "published",
+    is_featured: false,
+    published_at: "2026-12-16T16:00:00",
+    views: 6820,
+    content: "<p>Portrait de Fally Ipupa, surnommé « l’aigle de la musique africaine », dont le parcours rayonne bien au-delà des frontières du continent.</p>"
+  },
+  {
+    id: "por-dec-3",
+    title: "Dobet Gnahoré : la voix ivoirienne qui fait rayonner l’Afrique à l’international",
+    excerpt: "Portrait de Dobet Gnahoré, la voix ivoirienne qui porte la musique et la culture africaines sur les scènes internationales.",
+    category: "Portraits",
+    author: "",
+    image_url: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.17__2__e2ab8aba.jpeg",
+    is_premium: false,
+    status: "published",
+    is_featured: false,
+    published_at: "2026-12-14T16:00:00",
+    views: 5490,
+    content: "<p>Portrait de Dobet Gnahoré, artiste ivoirienne engagée et récompensée à l’international, qui fait rayonner les sonorités africaines à travers le monde.</p>"
+  },
+  {
+    id: "por-dec-4",
+    title: "Marie-Josée Ta Lou-Smith, la sprinteuse ivoirienne qui défie les limites",
+    excerpt: "Portrait de Marie-Josée Ta Lou-Smith, la sprinteuse ivoirienne devenue une référence de l’athlétisme mondial.",
+    category: "Portraits",
+    author: "",
+    image_url: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.19__3__9c3970e7.jpeg",
+    is_premium: false,
+    status: "published",
+    is_featured: false,
+    published_at: "2026-12-12T16:00:00",
+    views: 5930,
+    content: "<p>Portrait de Marie-Josée Ta Lou-Smith, la sprinteuse ivoirienne qui défie les limites sur les pistes internationales et porte haut les couleurs de la Côte d’Ivoire.</p>"
+  },
+  {
+    id: "por-dec-5",
+    title: "Gabriel Tiacoh, le premier héros olympique de la Côte d’Ivoire",
+    excerpt: "Portrait de Gabriel Tiacoh, premier médaillé olympique de l’histoire de la Côte d’Ivoire.",
+    category: "Portraits",
+    author: "",
+    image_url: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.21__3__00ea820f.jpeg",
+    is_premium: false,
+    status: "published",
+    is_featured: false,
+    published_at: "2026-12-10T16:00:00",
+    views: 5210,
+    content: "<p>Retour sur la trajectoire inoubliable de Gabriel Tiacoh, premier héros olympique de la Côte d’Ivoire, qui a marqué l’histoire du sport national.</p>"
+  },
+  {
     id: "por-1",
     title: "Laurent Pokou, le talent qui a marqué l'histoire du football ivoirien",
     excerpt: "Génie du ballon rond, buteur d'exception et icône populaire : portrait d'une légende éternelle qui continue d'inspirer les générations.",
@@ -656,7 +938,7 @@ export const INITIAL_ARTICLES: Article[] = [
     image_url: "/assets/aistudio/WhatsApp_Image_2026-10-27_at_10.24.10__2__6b637d03.jpeg",
     is_premium: false,
     status: "published",
-    is_featured: true,
+    is_featured: false,
     published_at: "2026-10-27T08:00:00",
     views: 6300,
     content: "<p>Laurent Pokou n'était pas seulement un attaquant foudroyant ; il incarnait la fierté sportive de tout un peuple. Surnommé « l'homme d'Asmara » après son record historique de 14 buts en phase finale de Coupe d'Afrique, il a ouvert la voie aux générations Drogba et Yaya Touré.</p><p>Son passage remarqué en France, notamment au Stade Rennais, a gravé son nom dans l'histoire universelle du football.</p>"
@@ -734,6 +1016,20 @@ export const INITIAL_ARTICLES: Article[] = [
 
   // ================= INTERNATIONAL =================
   {
+    id: "int-dec-1",
+    title: "Brésil : Raoni Metuktire, icône de la défense de l’Amazonie, est mort à 94 ans",
+    excerpt: "Le chef autochtone brésilien Raoni Metuktire, figure emblématique de la défense de la forêt amazonienne, s’est éteint à l’âge de 94 ans.",
+    category: "International",
+    author: "",
+    image_url: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.05_1ff515d4.jpeg",
+    is_premium: false,
+    status: "published",
+    is_featured: true,
+    published_at: "2026-12-18T11:40:00",
+    views: 8950,
+    content: "<p>Brésil : Raoni Metuktire, icône mondiale de la défense de l’Amazonie et des peuples autochtones, est mort à l’âge de 94 ans.</p>"
+  },
+  {
     id: "int-1",
     title: "Brésil : une élection présidentielle aux enjeux planétaires",
     excerpt: "Entre transition écologique de l'Amazonie et relance économique, le géant sud-américain se prépare à un scrutin historique sous haute tension.",
@@ -742,7 +1038,7 @@ export const INITIAL_ARTICLES: Article[] = [
     image_url: "/assets/aistudio/WhatsApp_Image_2026-10-25_at_11.20.1_fd97d3a5.jpeg",
     is_premium: false,
     status: "published",
-    is_featured: true,
+    is_featured: false,
     published_at: "2026-10-25T11:20:00",
     views: 5890,
     content: "<p>Le Brésil aborde son rendez-vous électoral dans un climat de forte mobilisation populaire. L'avenir du poumon vert de la planète et les accords commerciaux avec le reste du monde dépendront largement de l'issue du scrutin.</p>"
@@ -816,10 +1112,185 @@ export const INITIAL_ARTICLES: Article[] = [
     published_at: "2026-10-22T11:15:00",
     views: 2610,
     content: "<p>Des délégations d'ingénieurs agronomes partagent leurs meilleures pratiques de semences résistantes et de gestion de l'eau d'irrigation.</p>"
+  },
+
+  // ================= SANTÉ =================
+  {
+    id: "san-dec-1",
+    title: "Lutte contre le sida : la Côte d’Ivoire maintient le cap vers 2030",
+    excerpt: "Dépistage, prévention et mobilisation communautaire : la Côte d’Ivoire maintient le cap vers 2030 dans la lutte contre le sida.",
+    category: "Santé",
+    author: "",
+    image_url: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.07__1__4011a9c3.jpeg",
+    is_premium: false,
+    status: "published",
+    is_featured: true,
+    published_at: "2026-12-18T10:30:00",
+    views: 6240,
+    content: "<p>Santé : la Côte d’Ivoire poursuit sa mobilisation nationale et maintient le cap vers les objectifs 2030 dans la lutte contre le VIH/sida.</p>"
+  },
+
+  // ================= REVUE DE PRESSE =================
+  {
+    id: "rp-dec-1",
+    title: "Le Canard Déchaîné N°409 — Hommage au président du PPA-CI : Nady Gbagbo tout feu tout flamme : « Gbagbo n’est pas fini, Gbagbo n’a pas encore fini sa mission »",
+    excerpt: "À la Une de Le Canard Déchaîné N°409 du lundi 14 décembre 2026 : l’hommage au président du PPA-CI et les déclarations de Nady Gbagbo.",
+    category: "Revue de presse",
+    author: "",
+    image_url: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.08__2__3f0b307e.jpeg",
+    is_premium: false,
+    status: "published",
+    is_featured: false,
+    published_at: "2026-12-14T08:00:00",
+    views: 4320,
+    content: "<p>Revue de presse du lundi 14 décembre 2026 — <strong>Le Canard Déchaîné N°409</strong> consacre sa Une à l’hommage au président du PPA-CI : « Nady Gbagbo tout feu tout flamme : Gbagbo n’est pas fini, Gbagbo n’a pas encore fini sa mission ».</p>"
+  },
+  {
+    id: "rp-dec-2",
+    title: "Dernière Heure Monde N°1660 — PDCI-RDA / Séminaire des SGS à Yopougon : Gnamien Yao préconise une nouvelle gestion des structures de base",
+    excerpt: "À la Une de Dernière Heure Monde N°1660 du lundi 14 décembre 2026 : le séminaire des SGS du PDCI-RDA à Yopougon avec Gnamien Yao.",
+    category: "Revue de presse",
+    author: "",
+    image_url: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.09__1__da883421.jpeg",
+    is_premium: false,
+    status: "published",
+    is_featured: false,
+    published_at: "2026-12-14T07:55:00",
+    views: 3890,
+    content: "<p>Revue de presse du lundi 14 décembre 2026 — <strong>Dernière Heure Monde N°1660</strong> : PDCI-RDA / Séminaire des SGS à Yopougon, où Gnamien Yao préconise une nouvelle gestion des structures de base.</p>"
+  },
+  {
+    id: "rp-dec-3",
+    title: "Le Nouveau Réveil N°7251 — Gilbert Bleu-Lainé, VP du PDCI-RDA : « 2030 ne se gagnera pas en 2030… »",
+    excerpt: "À la Une de Le Nouveau Réveil N°7251 du lundi 14 décembre 2026 : Gilbert Bleu-Lainé, vice-président du PDCI-RDA, évoque l’horizon 2030.",
+    category: "Revue de presse",
+    author: "",
+    image_url: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.09_707af4d0.jpeg",
+    is_premium: false,
+    status: "published",
+    is_featured: false,
+    published_at: "2026-12-14T07:50:00",
+    views: 3740,
+    content: "<p>Revue de presse du lundi 14 décembre 2026 — <strong>Le Nouveau Réveil N°7251</strong> titre sur l’intervention de Gilbert Bleu-Lainé, vice-président du PDCI-RDA : « 2030 ne se gagnera pas en 2030… ».</p>"
+  },
+  {
+    id: "rp-dec-4",
+    title: "Le Quotidien d’Abidjan N°5242 — Nady Gbagbo rassure : « Gbagbo n’a pas encore fini sa mission »",
+    excerpt: "À la Une de Le Quotidien d’Abidjan N°5242 du lundi 14 décembre 2026 : « Nady Gbagbo rassure : Gbagbo n’a pas encore fini sa mission ».",
+    category: "Revue de presse",
+    author: "",
+    image_url: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.10__1__dc6fa50a.jpeg",
+    is_premium: false,
+    status: "published",
+    is_featured: false,
+    published_at: "2026-12-14T07:45:00",
+    views: 4110,
+    content: "<p>Revue de presse du lundi 14 décembre 2026 — <strong>Le Quotidien d’Abidjan N°5242</strong> ouvre sur les propos de Nady Gbagbo : « Gbagbo n’a pas encore fini sa mission ».</p>"
+  },
+  {
+    id: "rp-dec-5",
+    title: "La Voie Originale N°1620 — Cérémonie hommage au président du PPA-CI : Nady Gbagbo : « Gbagbo n’est pas fini, il n’a pas fini, et ce n’est pas fini… »",
+    excerpt: "À la Une de La Voie Originale N°1620 du lundi 14 décembre 2026 : la cérémonie hommage au président du PPA-CI.",
+    category: "Revue de presse",
+    author: "",
+    image_url: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.10_1609a09d.jpeg",
+    is_premium: false,
+    status: "published",
+    is_featured: false,
+    published_at: "2026-12-14T07:40:00",
+    views: 3980,
+    content: "<p>Revue de presse du lundi 14 décembre 2026 — <strong>La Voie Originale N°1620</strong> revient sur la cérémonie hommage au président du PPA-CI et la déclaration de Nady Gbagbo.</p>"
+  },
+  {
+    id: "rp-dec-6",
+    title: "Soir Info N°9628 — Yopougon / La fête entre collègues autour du « koutoukou » tourne au drame : Un jeune homme de 23 ans meurt d’overdose",
+    excerpt: "À la Une de Soir Info N°9628 du lundi 14 décembre 2026 : un drame à Yopougon lors d’une fête entre collègues autour du koutoukou.",
+    category: "Revue de presse",
+    author: "",
+    image_url: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.11__1__9dcfa846.jpeg",
+    is_premium: false,
+    status: "published",
+    is_featured: false,
+    published_at: "2026-12-14T07:35:00",
+    views: 4450,
+    content: "<p>Revue de presse du lundi 14 décembre 2026 — <strong>Soir Info N°9628</strong> rapporte un fait divers dramatique à Yopougon où un jeune homme de 23 ans est décédé d’overdose lors d’une fête entre collègues autour du « koutoukou ».</p>"
+  },
+  {
+    id: "rp-dec-7",
+    title: "Le Sursaut N°2462 — Développement agricole : Ce que la Côte d’Ivoire gagne de la visite du DG de la FAO",
+    excerpt: "À la Une de Le Sursaut N°2462 du lundi 14 décembre 2026 : les retombées de la visite du directeur général de la FAO pour le développement agricole en Côte d’Ivoire.",
+    category: "Revue de presse",
+    author: "",
+    image_url: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.11_a4509379.jpeg",
+    is_premium: false,
+    status: "published",
+    is_featured: false,
+    published_at: "2026-12-14T07:30:00",
+    views: 3520,
+    content: "<p>Revue de presse du lundi 14 décembre 2026 — <strong>Le Sursaut N°2462</strong> analyse ce que la Côte d’Ivoire gagne de la visite du directeur général de la FAO dans le domaine du développement agricole.</p>"
+  },
+  {
+    id: "rp-dec-8",
+    title: "L’Inter N°8530 — Face aux menaces asymétriques — Gal Lassina Doumbia (Cemga) : « Nous avons les moyens de réagir… »",
+    excerpt: "À la Une de L’Inter N°8530 du lundi 14 décembre 2026 : le Général Lassina Doumbia (Cemga) s’exprime face aux menaces asymétriques.",
+    category: "Revue de presse",
+    author: "",
+    image_url: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.12_fb2988d8.jpeg",
+    is_premium: false,
+    status: "published",
+    is_featured: false,
+    published_at: "2026-12-14T07:25:00",
+    views: 3690,
+    content: "<p>Revue de presse du lundi 14 décembre 2026 — <strong>L’Inter N°8530</strong> met en avant les propos du Général Lassina Doumbia (Cemga) face aux menaces asymétriques : « Nous avons les moyens de réagir… ».</p>"
   }
 ];
 
 export const INITIAL_EDITIONS: Edition[] = [
+  {
+    id: "ed-2026-12-14",
+    number: 6560,
+    date: "2026-12-14",
+    title: "Le Temps 18H N° 6560",
+    cover_image_url: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.07__2__672fd472.jpeg",
+    page_count: 16,
+    summary: "Le retour de Gbagbo en CI le 17 juin 2021 : Toute la vérité sur ce qui s’est passé à l’aéroport — Nady Gbagbo fait des révélations. L’Édito de Yacouba Gbané : L’histoire vous enregistre, et Allah vous jugera."
+  },
+  {
+    id: "ed-2026-12-12-we24",
+    number: 24,
+    date: "2026-12-12",
+    title: "Le Temps Week-end N° 24",
+    cover_image_url: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.17__1__7766deb7.jpeg",
+    page_count: 24,
+    summary: "Samedi 12 au vendredi 18 décembre 2026 — PPEF / Projet immobilier : Un policier poursuivi pour le détournement de plus d’un milliard de francs CFA — Des magistrats dans le désarroi total."
+  },
+  {
+    id: "ed-2026-12-10",
+    number: 6558,
+    date: "2026-12-10",
+    title: "Le Temps 18H N° 6558",
+    cover_image_url: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.19__1__8adc9a99.jpeg",
+    page_count: 16,
+    summary: "Crise dans la filière cacao : Bilé Bilé charge et fait de graves révélations — Les six exigences des producteurs."
+  },
+  {
+    id: "ed-2026-12-09",
+    number: 6557,
+    date: "2026-12-09",
+    title: "Le Temps 18H N° 6557",
+    cover_image_url: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.18__2__47e41c09.jpeg",
+    page_count: 16,
+    summary: "Agriculture : Les 5 déficits de la filière cacao — Gouvernement, institutions, partenaires, producteurs interpellés."
+  },
+  {
+    id: "ed-2026-12-08",
+    number: 6556,
+    date: "2026-12-08",
+    title: "Le Temps 18H N° 6556",
+    cover_image_url: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.20__3__67f20fce.jpeg",
+    page_count: 16,
+    summary: "Affaire « La prison ne tue pas » : Le Professeur Toutou Toussaint répond au ministre de la Justice."
+  },
   {
     id: "ed-2026-10-27",
     number: 5842,
@@ -855,6 +1326,91 @@ export const INITIAL_EDITIONS: Edition[] = [
     cover_image_url: "/assets/aistudio/WhatsApp_Image_2026-10-25_at_11.20.14_32eb42ea.jpeg",
     page_count: 20,
     summary: "Agriculture vivrière : L'investissement au cœur de la souveraineté alimentaire nationale."
+  }
+];
+
+export interface PressReviewCover {
+  id: string;
+  articleId: string;
+  newspaper: string;
+  issue: string;
+  date: string;
+  headline: string;
+  image_url: string;
+}
+
+export const REVUE_DE_PRESSE_COVERS: PressReviewCover[] = [
+  {
+    id: "rp-cover-1",
+    articleId: "rp-dec-1",
+    newspaper: "Le Canard Déchaîné",
+    issue: "N° 409",
+    date: "2026-12-14",
+    headline: "Hommage au président du PPA-CI : Nady Gbagbo tout feu tout flamme : « Gbagbo n’est pas fini, Gbagbo n’a pas encore fini sa mission »",
+    image_url: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.08__2__3f0b307e.jpeg"
+  },
+  {
+    id: "rp-cover-2",
+    articleId: "rp-dec-2",
+    newspaper: "Dernière Heure Monde",
+    issue: "N° 1660",
+    date: "2026-12-14",
+    headline: "PDCI-RDA / Séminaire des SGS à Yopougon : Gnamien Yao préconise une nouvelle gestion des structures de base",
+    image_url: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.09__1__da883421.jpeg"
+  },
+  {
+    id: "rp-cover-3",
+    articleId: "rp-dec-3",
+    newspaper: "Le Nouveau Réveil",
+    issue: "N° 7251",
+    date: "2026-12-14",
+    headline: "Gilbert Bleu-Lainé, VP du PDCI-RDA : « 2030 ne se gagnera pas en 2030… »",
+    image_url: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.09_707af4d0.jpeg"
+  },
+  {
+    id: "rp-cover-4",
+    articleId: "rp-dec-4",
+    newspaper: "Le Quotidien d’Abidjan",
+    issue: "N° 5242",
+    date: "2026-12-14",
+    headline: "Nady Gbagbo rassure : « Gbagbo n’a pas encore fini sa mission »",
+    image_url: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.10__1__dc6fa50a.jpeg"
+  },
+  {
+    id: "rp-cover-5",
+    articleId: "rp-dec-5",
+    newspaper: "La Voie Originale",
+    issue: "N° 1620",
+    date: "2026-12-14",
+    headline: "Cérémonie hommage au président du PPA-CI : Nady Gbagbo : « Gbagbo n’est pas fini, il n’a pas fini, et ce n’est pas fini… »",
+    image_url: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.10_1609a09d.jpeg"
+  },
+  {
+    id: "rp-cover-6",
+    articleId: "rp-dec-6",
+    newspaper: "Soir Info",
+    issue: "N° 9628",
+    date: "2026-12-14",
+    headline: "Yopougon / La fête entre collègues autour du « koutoukou » tourne au drame : Un jeune homme de 23 ans meurt d’overdose",
+    image_url: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.11__1__9dcfa846.jpeg"
+  },
+  {
+    id: "rp-cover-7",
+    articleId: "rp-dec-7",
+    newspaper: "Le Sursaut",
+    issue: "N° 2462",
+    date: "2026-12-14",
+    headline: "Développement agricole : Ce que la Côte d’Ivoire gagne de la visite du DG de la FAO",
+    image_url: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.11_a4509379.jpeg"
+  },
+  {
+    id: "rp-cover-8",
+    articleId: "rp-dec-8",
+    newspaper: "L’Inter",
+    issue: "N° 8530",
+    date: "2026-12-14",
+    headline: "Face aux menaces asymétriques — Gal Lassina Doumbia (Cemga) : « Nous avons les moyens de réagir… »",
+    image_url: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.12_fb2988d8.jpeg"
   }
 ];
 

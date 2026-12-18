@@ -114,14 +114,16 @@ export function AccountView({ onSelectArticle, onNavigate }: AccountViewProps) {
 
         {currentUser && (
           <div className="flex flex-wrap items-center gap-2">
-            {currentUser.role === 'administrateur' && (
+            {(currentUser.role === 'administrateur' || currentUser.role === 'redacteur') && (
               <button
                 type="button"
                 onClick={() => onNavigate('redaction')}
                 className="px-4 py-2 rounded-sm bg-[#111315] hover:bg-[#277898] dark:bg-[#171d29] dark:hover:bg-[#277898] text-white text-xs font-bold uppercase tracking-[0.12em] transition-colors cursor-pointer inline-flex items-center gap-2"
               >
                 <LayoutDashboard className="w-3.5 h-3.5" />
-                <span>Back-Office Admin</span>
+                <span>
+                  {currentUser.role === 'redacteur' ? 'Espace Rédacteur' : 'Back-Office Admin'}
+                </span>
               </button>
             )}
             <button
@@ -389,12 +391,16 @@ export function AccountView({ onSelectArticle, onNavigate }: AccountViewProps) {
                       {currentUser.name}
                     </h2>
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 border border-[#277898]/30 text-[#277898] dark:text-[#53b4d8] text-[10px] font-bold uppercase tracking-wider">
-                      {currentUser.role === 'administrateur' ? (
+                      {currentUser.role === 'administrateur' || currentUser.role === 'redacteur' ? (
                         <Shield className="w-3 h-3" />
                       ) : (
                         <User className="w-3 h-3" />
                       )}
-                      {currentUser.role}
+                      {currentUser.role === 'administrateur'
+                        ? 'Administrateur'
+                        : currentUser.role === 'redacteur'
+                        ? 'Rédacteur'
+                        : 'Lecteur'}
                     </span>
                   </div>
                   <p className="text-xs text-[#6e747c] dark:text-slate-400 truncate mt-0.5">

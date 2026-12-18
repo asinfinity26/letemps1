@@ -20,11 +20,18 @@ import type {
   CommentStatus,
   ContactMessage,
   ContactMessageStatus,
+  PaymentGatewayKey,
   PaymentProviderName,
   SubscriptionStatus,
   TeamActivity,
   Transaction
 } from './src/data/types.ts';
+import {
+  createPaymentCheckout,
+  getPaymentConfig,
+  verifyPaymentCheckout,
+  verifyWebhookSignature
+} from './src/server/paymentEngine.ts';
 import { requireAuth, type AuthRequest } from './src/middleware/auth.ts';
 import { adminAuth } from './src/lib/firebase-admin.ts';
 import { validatePublicHttpsUrl } from './src/data/facebookParser.ts';
@@ -165,6 +172,8 @@ async function requireAdminAccess(
 
 async function startServer() {
   const app = express();
+  // Raw body parser specifically for payment webhooks (HMAC-SHA256 verification)
+  app.use('/api/payments/webhook', express.raw({ type: 'application/json', limit: '2mb' }));
   app.use(express.json({ limit: '6mb' }));
 
   // ------------------------------------------------------------------
@@ -505,6 +514,97 @@ async function startServer() {
       console.error('Guest activate error:', error);
       res.status(500).json({ ok: false, error: 'Impossible d’activer la session invité.' });
     }
+  });
+
+  // ------------------------------------------------------------------
+  // Real Payment Gateways (SasPay FCFA, Stripe Card/Apple Pay EUR, PayPal EUR)
+  // ------------------------------------------------------------------
+  app.get('/api/payments/config', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(getPaymentConfig(process.env));
+  });
+
+  app.post('/api/payments/create-checkout', async (req, res) => {
+    try {
+      const originHeader =
+        typeof req.headers.origin === 'string' ? req.headers.origin : undefined;
+      const result = await createPaymentCheckout(
+        {
+          mode: req.body?.mode === 'single' ? 'single' : 'subscription',
+          provider: String(req.body?.provider || 'Wave') as PaymentProviderName,
+          offerId: req.body?.offerId ? String(req.body.offerId) : undefined,
+          articleId: req.body?.articleId ? String(req.body.articleId) : undefined,
+          articleTitle: req.body?.articleTitle ? String(req.body.articleTitle) : undefined,
+          payerName: String(req.body?.payerName || ''),
+          payerEmail: req.body?.payerEmail ? String(req.body.payerEmail) : undefined,
+          payerPhone: String(req.body?.payerPhone || ''),
+          userId: req.body?.userId ? String(req.body.userId) : undefined,
+          guestToken: req.body?.guestToken ? String(req.body.guestToken) : undefined,
+          returnOrigin: req.body?.returnOrigin ? String(req.body.returnOrigin) : originHeader
+        },
+        process.env
+      );
+      res.status(result.ok ? 200 : 400).json(result);
+    } catch (error) {
+      console.error('Create checkout error:', error);
+      res.status(500).json({
+        ok: false,
+        error: 'Impossible d’initialiser la session de paiement.'
+      });
+    }
+  });
+
+  app.post('/api/payments/verify', async (req, res) => {
+    try {
+      const rawGateway = String(req.body?.gateway || req.body?.provider || '').toLowerCase();
+      if (!['saspay', 'stripe', 'paypal'].includes(rawGateway)) {
+        res.status(400).json({ ok: false, paid: false, error: 'Prestataire invalide.' });
+        return;
+      }
+      const gatewayRef = String(
+        req.body?.gatewayRef ||
+          req.body?.sessionId ||
+          req.body?.paymentId ||
+          req.body?.token ||
+          ''
+      ).trim();
+      const result = await verifyPaymentCheckout(
+        { gateway: rawGateway as PaymentGatewayKey, gatewayRef },
+        process.env
+      );
+      res.status(result.ok ? 200 : 400).json(result);
+    } catch (error) {
+      console.error('Verify payment error:', error);
+      res.status(500).json({
+        ok: false,
+        paid: false,
+        error: 'Erreur lors de la vérification du paiement.'
+      });
+    }
+  });
+
+  app.post('/api/payments/webhook/:provider', (req, res) => {
+    const providerKey = String(req.params.provider || '').toLowerCase();
+    if (!['saspay', 'stripe', 'paypal'].includes(providerKey)) {
+      res.status(404).json({ ok: false, error: 'Prestataire webhook inconnu.' });
+      return;
+    }
+    const rawBody = Buffer.isBuffer(req.body)
+      ? req.body.toString('utf8')
+      : typeof req.body === 'string'
+      ? req.body
+      : JSON.stringify(req.body || {});
+    const check = verifyWebhookSignature(
+      providerKey as PaymentGatewayKey,
+      rawBody,
+      req.headers,
+      process.env
+    );
+    if (!check.valid) {
+      res.status(401).json({ ok: false, error: check.reason || 'Signature invalide.' });
+      return;
+    }
+    res.json({ ok: true, received: true, provider: providerKey });
   });
 
   // ------------------------------------------------------------------

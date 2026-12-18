@@ -3,21 +3,28 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
-import { Download, Check } from 'lucide-react';
-import { Edition } from '../data/mockData';
+import React, { useState, useEffect } from 'react';
+import { Download, Check, ArrowRight, Newspaper } from 'lucide-react';
+import { Edition, REVUE_DE_PRESSE_COVERS } from '../data/mockData';
 import { formatDateFr } from '../data/store';
 import { EditorialReveal } from '../components/EditorialMotion';
 
 interface KiosqueViewProps {
   editions: Edition[];
   onNavigate: (route: string) => void;
+  onSelectArticle?: (id: string) => void;
 }
 
-export function KiosqueView({ editions, onNavigate }: KiosqueViewProps) {
+export function KiosqueView({ editions, onNavigate, onSelectArticle }: KiosqueViewProps) {
   const [selectedEdition, setSelectedEdition] = useState<Edition>(editions[0]);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [downloadSuccess, setDownloadSuccess] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (editions.length > 0 && (!selectedEdition || !editions.some(e => e.id === selectedEdition.id))) {
+      setSelectedEdition(editions[0]);
+    }
+  }, [editions, selectedEdition]);
 
   const handleDownload = (edition: Edition) => {
     setDownloadingId(edition.id);
@@ -28,8 +35,10 @@ export function KiosqueView({ editions, onNavigate }: KiosqueViewProps) {
     }, 1200);
   };
 
+  if (!selectedEdition) return null;
+
   return (
-    <div className="w-full sm:max-w-7xl sm:mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-10">
+    <div className="w-full sm:max-w-7xl sm:mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-12">
       {/* Kiosque Masthead */}
       <div className="border-b-2 border-[#111315] dark:border-[#364155] pb-6 flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
@@ -40,7 +49,7 @@ export function KiosqueView({ editions, onNavigate }: KiosqueViewProps) {
             Les Éditions PDF du Temps
           </h1>
           <p className="text-sm text-[#4b5159] dark:text-slate-300 mt-2 max-w-2xl leading-relaxed">
-            Consultez et téléchargez l’édition intégrale du quotidien en version numérique haute définition, disponible chaque matin dès 6h.
+            Consultez et téléchargez les dernières Unes du quotidien Le Temps et de l’édition Le Temps Week-end en haute définition.
           </p>
         </div>
 
@@ -56,11 +65,11 @@ export function KiosqueView({ editions, onNavigate }: KiosqueViewProps) {
       <EditorialReveal>
         <div className="bg-[#111620] text-[#f4f2ed] p-6 sm:p-10 border border-[#232a38] grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
           <div className="lg:col-span-5 flex flex-col items-center">
-            <div className="relative max-w-xs w-full aspect-[3/4] bg-[#171d29] overflow-hidden shadow-2xl border border-white/15">
+            <div className="relative max-w-sm w-full aspect-[3/4] bg-[#171d29] overflow-hidden shadow-2xl border border-white/15">
               <img
                 src={selectedEdition.cover_image_url}
                 alt={selectedEdition.title}
-                className="w-full h-full object-cover"
+                className="w-full h-full object-contain"
               />
             </div>
           </div>
@@ -71,7 +80,7 @@ export function KiosqueView({ editions, onNavigate }: KiosqueViewProps) {
                 {formatDateFr(selectedEdition.date)} · N° {selectedEdition.number}
               </span>
               <h2 className="font-serif text-2xl sm:text-4xl font-bold tracking-tight leading-snug text-white">
-                Édition du {formatDateFr(selectedEdition.date)}
+                {selectedEdition.title}
               </h2>
               <p className="text-sm text-slate-300 leading-relaxed max-w-xl">
                 {selectedEdition.summary}
@@ -116,7 +125,7 @@ export function KiosqueView({ editions, onNavigate }: KiosqueViewProps) {
             Archives des parutions récentes
           </h3>
           <span className="text-xs text-[#6e747c] dark:text-slate-400 hidden sm:inline">
-            Classées par date de parution
+            Classées de la plus récente à la plus ancienne
           </span>
         </div>
 
@@ -136,15 +145,15 @@ export function KiosqueView({ editions, onNavigate }: KiosqueViewProps) {
                   <img
                     src={ed.cover_image_url}
                     alt={ed.title}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                    className="w-full h-full object-contain group-hover:scale-[1.03] transition-transform duration-500"
                   />
                 </div>
                 <div>
                   <span className="text-[10px] font-mono text-[#6e747c] dark:text-slate-400 block">
-                    N° {ed.number} · {ed.page_count} p.
+                    N° {ed.number} · {formatDateFr(ed.date)}
                   </span>
-                  <h4 className="font-serif font-bold text-base text-[#111315] dark:text-[#f4f2ed] group-hover:text-[#277898] dark:group-hover:text-[#53b4d8] transition-colors line-clamp-1 mt-0.5">
-                    Édition du {formatDateFr(ed.date)}
+                  <h4 className="font-serif font-bold text-base text-[#111315] dark:text-[#f4f2ed] group-hover:text-[#277898] dark:group-hover:text-[#53b4d8] transition-colors line-clamp-2 mt-0.5">
+                    {ed.title}
                   </h4>
                 </div>
               </div>
@@ -160,6 +169,73 @@ export function KiosqueView({ editions, onNavigate }: KiosqueViewProps) {
                 <span>Télécharger</span>
               </button>
             </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Revue de presse du jour — Unes des quotidiens ivoiriens */}
+      <div className="space-y-6 pt-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-[#111315] dark:border-[#364155] pb-3">
+          <div className="flex items-center gap-2.5">
+            <Newspaper className="w-5 h-5 text-[#277898] dark:text-[#53b4d8]" />
+            <div>
+              <h3 className="font-serif text-xl sm:text-2xl font-bold text-[#111315] dark:text-[#f4f2ed]">
+                Revue de presse — Lundi 14 décembre 2026
+              </h3>
+              <p className="text-xs text-[#575c63] dark:text-slate-400">
+                Les Unes des quotidiens ivoiriens du jour sélectionnées par la rédaction.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('rubrique:revue-de-presse')}
+            className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-[#277898] dark:text-[#53b4d8] hover:underline cursor-pointer"
+          >
+            <span>Voir toute la rubrique</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+          {REVUE_DE_PRESSE_COVERS.map((cover) => (
+            <article
+              key={cover.id}
+              onClick={() =>
+                onSelectArticle
+                  ? onSelectArticle(cover.articleId)
+                  : onNavigate('rubrique:revue-de-presse')
+              }
+              className="group cursor-pointer bg-white dark:bg-[#121722] border border-[#e3e0d6] dark:border-[#232a38] hover:border-[#277898] transition-colors p-4 flex flex-col justify-between space-y-3"
+            >
+              <div className="space-y-3">
+                <div className="aspect-[3/4] bg-[#ece8df] dark:bg-[#171d29] border border-[#e3e0d6] dark:border-[#232a38] overflow-hidden">
+                  <img
+                    src={cover.image_url}
+                    alt={`${cover.newspaper} — ${cover.headline}`}
+                    className="w-full h-full object-contain group-hover:scale-[1.03] transition-transform duration-500"
+                    loading="lazy"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-[0.12em]">
+                    <span className="text-[#277898] dark:text-[#53b4d8] truncate">{cover.newspaper}</span>
+                    <span className="font-mono text-[#6e747c] dark:text-slate-400 shrink-0">{cover.issue}</span>
+                  </div>
+                  <h4 className="font-serif text-sm font-bold text-[#111315] dark:text-[#f4f2ed] group-hover:text-[#277898] dark:group-hover:text-[#53b4d8] transition-colors line-clamp-2 leading-snug">
+                    {cover.headline}
+                  </h4>
+                </div>
+              </div>
+
+              <div className="pt-2 border-t border-[#e3e0d6]/70 dark:border-[#232a38] flex items-center justify-between text-[11px] text-[#6e747c] dark:text-slate-400">
+                <span>{formatDateFr(cover.date)}</span>
+                <span className="font-bold text-[#277898] dark:text-[#53b4d8] inline-flex items-center gap-1">
+                  Lire <ArrowRight className="w-3 h-3" />
+                </span>
+              </div>
+            </article>
           ))}
         </div>
       </div>

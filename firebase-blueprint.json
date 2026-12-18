@@ -9,7 +9,7 @@
         "title": { "type": "string", "minLength": 3, "maxLength": 300 },
         "excerpt": { "type": "string", "minLength": 1, "maxLength": 1000 },
         "category": { "type": "string", "minLength": 1, "maxLength": 80 },
-        "author": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "author": { "type": "string", "minLength": 0, "maxLength": 120 },
         "image_url": { "type": "string", "maxLength": 1000 },
         "youtube_url": { "type": "string", "maxLength": 500 },
         "is_premium": { "type": "boolean" },
@@ -142,7 +142,7 @@
         "lastName": { "type": "string", "minLength": 1, "maxLength": 80 },
         "name": { "type": "string", "minLength": 1, "maxLength": 160 },
         "email": { "type": "string", "format": "email", "maxLength": 200 },
-        "role": { "type": "string", "enum": ["lecteur", "administrateur"] },
+        "role": { "type": "string", "enum": ["lecteur", "redacteur", "administrateur"] },
         "subscriptionStatus": { "type": "string", "enum": ["none", "active", "expired", "pending"] },
         "planId": { "type": "string", "maxLength": 64 },
         "planName": { "type": "string", "maxLength": 120 },
@@ -191,11 +191,13 @@
         "currency": { "type": "string", "enum": ["FCFA", "EUR"] },
         "provider": {
           "type": "string",
-          "enum": ["Wave", "Orange Money", "MTN Mobile Money", "PayPal", "Apple Pay", "Carte bancaire"]
+          "enum": ["Wave", "Orange Money", "MTN Mobile Money", "Moov Money", "SasPay", "PayPal", "Apple Pay", "Carte bancaire", "Stripe"]
         },
         "phone": { "type": "string", "maxLength": 40 },
         "status": { "type": "string", "enum": ["succeeded", "failed"] },
         "failureReason": { "type": "string", "maxLength": 240 },
+        "gatewayRef": { "type": "string", "maxLength": 200 },
+        "paymentMode": { "type": "string", "enum": ["live", "sandbox", "simulation"] },
         "date": { "type": "string", "maxLength": 64 },
         "createdAt": { "type": "string", "format": "date-time" }
       },
@@ -263,6 +265,17 @@
       },
       "required": ["uid", "email", "grantedAt"]
     },
+    "EditorMember": {
+      "title": "EditorMember",
+      "description": "Registre des rédacteurs vérifiés autorisés à publier des articles, rubriques, médias et modérer les commentaires.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "grantedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "grantedAt"]
+    },
     "ContactMessage": {
       "title": "ContactMessage",
       "description": "Message envoyé à la rédaction depuis la page Contact (PII isolée : propriétaire ou administrateur uniquement).",
@@ -319,7 +332,11 @@
     },
     "/admins/{uid}": {
       "schema": { "$ref": "#/entities/AdminMember" },
-      "description": "Registre RBAC des administrateurs (lecture et gestion réservées aux administrateurs)."
+      "description": "Registre RBAC des administrateurs (gestion réservée aux administrateurs, auto-vérification par propriétaire)."
+    },
+    "/editors/{uid}": {
+      "schema": { "$ref": "#/entities/EditorMember" },
+      "description": "Registre RBAC des rédacteurs (gestion réservée aux administrateurs, auto-vérification par propriétaire)."
     },
     "/contact_messages/{messageId}": {
       "schema": { "$ref": "#/entities/ContactMessage" },

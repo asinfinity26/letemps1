@@ -19,6 +19,9 @@ import {
   GuestAccess,
   Journalist,
   MediaItem,
+  PaymentConfigResponse,
+  PaymentGatewayKey,
+  PaymentGatewayMode,
   PaymentProviderName,
   SubscriptionOffer,
   SubscriptionStatus,
@@ -71,11 +74,14 @@ import {
   deleteAuthenticatedUserProfileFromFirestore,
   deleteCommentInFirestore,
   fetchAdminWorkspaceFromFirestore,
+  fetchEditorialWorkspaceFromFirestore,
   fetchPublicCatalogFromFirestore,
   fetchUserProfileAndTransactionsFromFirestore,
   recordAdminActivityInFirestore,
   recordAuthenticatedPaymentInFirestore,
+  resolveUserRoleFromFirestore,
   seedCatalogToFirestore,
+  setUserRoleInFirestore,
   submitCommentToFirestore,
   submitContactMessageToFirestore,
   syncAdminArticleToFirestore,
@@ -144,10 +150,55 @@ async function tryFetchJson<T = Record<string, unknown>>(
   }
 }
 
+const PENDING_CHECKOUT_KEY = 'letemps_pending_checkout';
+
+const DEFAULT_PAYMENT_CONFIG: PaymentConfigResponse = {
+  ok: true,
+  gateways: {
+    saspay: {
+      mode: 'simulation',
+      configured: false,
+      label: 'SasPay (Wave, Orange, MTN, Moov)'
+    },
+    stripe: {
+      mode: 'simulation',
+      configured: false,
+      label: 'Stripe (Carte bancaire & Apple Pay)'
+    },
+    paypal: {
+      mode: 'simulation',
+      configured: false,
+      label: 'PayPal (EUR)'
+    }
+  },
+  anyRealGatewayConfigured: false
+};
+
+interface PendingCheckoutRecord {
+  mode: 'subscription' | 'single';
+  provider: PaymentProviderName;
+  gateway: PaymentGatewayKey;
+  gatewayRef?: string;
+  reference: string;
+  offerId: string;
+  offerName: string;
+  articleId?: string;
+  articleTitle?: string;
+  payerName: string;
+  payerPhone: string;
+  payerEmail?: string;
+  amount: number;
+  amountFcfa: number;
+  currency: 'FCFA' | 'EUR';
+  durationDays: number;
+  createdAt: string;
+}
+
 function buildUserFromFirebase(
   fbUser: FirebaseUser,
   cloudUser?: UserAccount | null,
-  overrides?: { firstName?: string; lastName?: string }
+  overrides?: { firstName?: string; lastName?: string },
+  resolvedStaffRole?: Exclude<UserRole, 'visiteur'>
 ): UserAccount {
   const email = (fbUser.email || cloudUser?.email || '').trim().toLowerCase();
   const displayName = (fbUser.displayName || cloudUser?.name || '').trim();
@@ -165,10 +216,16 @@ function buildUserFromFirebase(
   const fullName = `${firstName} ${lastName}`.trim() || displayName || email || 'Lecteur Le Temps';
 
   const isVerifiedOwner = Boolean(fbUser.emailVerified) && isOwnerAdminEmail(email);
-  const role: 'administrateur' | 'lecteur' =
-    isVerifiedOwner || (Boolean(fbUser.emailVerified) && cloudUser?.role === 'administrateur')
-      ? 'administrateur'
-      : 'lecteur';
+  let role: Exclude<UserRole, 'visiteur'> = 'lecteur';
+  if (isVerifiedOwner) {
+    role = 'administrateur';
+  } else if (fbUser.emailVerified) {
+    if (resolvedStaffRole === 'administrateur' || cloudUser?.role === 'administrateur') {
+      role = 'administrateur';
+    } else if (resolvedStaffRole === 'redacteur' || cloudUser?.role === 'redacteur') {
+      role = 'redacteur';
+    }
+  }
 
   return {
     id: fbUser.uid,
@@ -196,6 +253,23 @@ function buildUserFromFirebase(
 export interface PaymentSimulationResult {
   ok: boolean;
   transaction: Transaction;
+  error?: string;
+}
+
+export interface GatewayCheckoutLaunchResult {
+  ok: boolean;
+  requiresSimulation?: boolean;
+  checkoutUrl?: string;
+  gateway?: PaymentGatewayKey;
+  gatewayRef?: string;
+  reference?: string;
+  error?: string;
+}
+
+export interface GatewayVerifyReturnResult {
+  ok: boolean;
+  transaction?: Transaction;
+  articleId?: string;
   error?: string;
 }
 
@@ -286,14 +360,37 @@ interface NewsStoreContextValue {
   deleteComment: (id: string) => void;
   likeComment: (id: string) => void;
 
-  // Subscribers & Offers
+  // Subscribers, Team Roles & Offers
   updateSubscriberStatus: (userId: string, status: SubscriptionStatus, planId?: string) => void;
+  updateUserRole: (
+    userId: string,
+    role: Exclude<UserRole, 'visiteur'>
+  ) => Promise<{ ok: boolean; error?: string }>;
   updateOffer: (id: string, patch: Partial<SubscriptionOffer>) => void;
 
   // Article access control
   hasArticleAccess: (articleId: string) => boolean;
 
-  // Simulated Payments (Mobile Money FCFA & PayPal / Apple Pay / Carte bancaire EUR)
+  // Real Payment Gateways (SasPay FCFA, Stripe Card/Apple Pay EUR, PayPal EUR)
+  paymentConfig: PaymentConfigResponse;
+  refreshPaymentConfig: () => Promise<void>;
+  initiateGatewayPayment: (payload: {
+    mode: 'subscription' | 'single';
+    provider: PaymentProviderName;
+    offerId?: string;
+    articleId?: string;
+    articleTitle?: string;
+    payerName: string;
+    payerPhone: string;
+    payerEmail?: string;
+  }) => Promise<GatewayCheckoutLaunchResult>;
+  verifyGatewayReturn: (payload: {
+    gateway?: PaymentGatewayKey;
+    gatewayRef?: string;
+    ref?: string;
+  }) => Promise<GatewayVerifyReturnResult>;
+
+  // Simulated Payments fallback (when API keys are not yet configured)
   processSimulatedPayment: (payload: {
     offerId: string;
     provider: PaymentProviderName;
@@ -379,6 +476,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [activities, setActivities] = useState<TeamActivity[]>(SEED_ACTIVITIES);
   const [contactMessages, setContactMessages] = useState<ContactMessage[]>([]);
   const [isSyncingCloud, setIsSyncingCloud] = useState<boolean>(false);
+  const [paymentConfig, setPaymentConfig] = useState<PaymentConfigResponse>(DEFAULT_PAYMENT_CONFIG);
   const [localBookmarks, setLocalBookmarks] = useState<string[]>(() =>
     readSessionStorage(SESSION_KEYS.BOOKMARKS, [])
   );
@@ -386,6 +484,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     readSessionStorage(SESSION_KEYS.HISTORY, [])
   );
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+
+  const refreshPaymentConfig = useCallback(async () => {
+    const res = await tryFetchJson<PaymentConfigResponse>('/api/payments/config');
+    if (res?.ok && res.data?.ok && res.data.gateways) {
+      setPaymentConfig(res.data);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshPaymentConfig();
+  }, [refreshPaymentConfig]);
 
   useEffect(() => writeSessionStorage(SESSION_KEYS.CURRENT_USER_ID, currentUserId), [currentUserId]);
   useEffect(() => writeSessionStorage(SESSION_KEYS.SESSION_TOKEN, sessionToken), [sessionToken]);
@@ -432,9 +541,33 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       // Always merge live public editorial catalog stored in Firestore (works on Netlify static hosting)
       const cloudCatalog = await fetchPublicCatalogFromFirestore();
       if (cloudCatalog.articles.length > 0) {
+        const demotedOctoberSeedIds = new Set([
+          'act-1',
+          'eco-1',
+          'soc-1',
+          'fd-1',
+          'fl-1',
+          'sp-1',
+          'por-1',
+          'int-1'
+        ]);
         setArticles(prev => {
           const map = new Map(prev.map(a => [a.id, a]));
-          cloudCatalog.articles.forEach(a => map.set(a.id, a));
+          cloudCatalog.articles.forEach(cloudArt => {
+            const existing = map.get(cloudArt.id);
+            if (existing && existing.published_at > cloudArt.published_at) {
+              // Keep newer local December 2026 seed refresh over older Firestore snapshot
+              return;
+            }
+            if (
+              demotedOctoberSeedIds.has(cloudArt.id) &&
+              cloudArt.published_at < '2026-12-01'
+            ) {
+              map.set(cloudArt.id, { ...cloudArt, is_featured: false });
+              return;
+            }
+            map.set(cloudArt.id, cloudArt);
+          });
           return Array.from(map.values()).sort((a, b) =>
             b.published_at.localeCompare(a.published_at)
           );
@@ -450,7 +583,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (cloudCatalog.media.length > 0) {
         setMedia(prev => {
           const map = new Map(prev.map(m => [m.id, m]));
-          cloudCatalog.media.forEach(m => map.set(m.id, m));
+          cloudCatalog.media.forEach(cloudItem => {
+            const existing = map.get(cloudItem.id);
+            if (existing && existing.addedAt > cloudItem.addedAt) {
+              return;
+            }
+            map.set(cloudItem.id, cloudItem);
+          });
           return Array.from(map.values());
         });
       }
@@ -494,11 +633,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setIsEmailVerified(Boolean(fbUser.emailVerified));
 
       try {
-        const { user: cloudUser, transactions: cloudTxs } =
-          await fetchUserProfileAndTransactionsFromFirestore();
+        const [{ user: cloudUser, transactions: cloudTxs }, resolvedRole] = await Promise.all([
+          fetchUserProfileAndTransactionsFromFirestore(),
+          resolveUserRoleFromFirestore(fbUser.uid, fbUser.email, Boolean(fbUser.emailVerified))
+        ]);
         if (!active) return;
 
-        const mergedUser = buildUserFromFirebase(fbUser, cloudUser);
+        const mergedUser = buildUserFromFirebase(fbUser, cloudUser, undefined, resolvedRole);
         setUsers(prev => {
           const exists = prev.some(u => u.id === mergedUser.id);
           return exists
@@ -558,7 +699,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const hasArticleAccess = useCallback(
     (articleId: string) => {
-      if (currentRole === 'administrateur') return true;
+      if (currentRole === 'administrateur' || currentRole === 'redacteur') return true;
       if (currentUser) {
         if (currentUser.subscriptionStatus === 'active') return true;
         return Boolean(currentUser.purchasedArticleIds?.includes(articleId));
@@ -597,7 +738,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         type
       };
       setActivities(prev => [entry, ...prev].slice(0, 30));
-      if (currentRole === 'administrateur') {
+      if (currentRole === 'administrateur' || currentRole === 'redacteur') {
         void recordAdminActivityInFirestore(entry);
       }
     },
@@ -611,9 +752,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       try {
         const credential = await signInWithEmail(email, password);
         const fbUser = credential.user;
-        const { user: cloudUser, transactions: cloudTxs } =
-          await fetchUserProfileAndTransactionsFromFirestore();
-        const loggedUser = buildUserFromFirebase(fbUser, cloudUser);
+        const [{ user: cloudUser, transactions: cloudTxs }, resolvedRole] = await Promise.all([
+          fetchUserProfileAndTransactionsFromFirestore(),
+          resolveUserRoleFromFirestore(fbUser.uid, fbUser.email, Boolean(fbUser.emailVerified))
+        ]);
+        const loggedUser = buildUserFromFirebase(fbUser, cloudUser, undefined, resolvedRole);
 
         setUsers(prev => {
           const exists = prev.some(u => u.id === loggedUser.id);
@@ -653,10 +796,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           // Static Netlify deployment: no Express API required
         }
 
-        addToast(
-          `Bienvenue, ${loggedUser.name} (${loggedUser.role === 'administrateur' ? 'Administrateur' : 'Lecteur'})`,
-          'success'
-        );
+        const roleLabel =
+          loggedUser.role === 'administrateur'
+            ? 'Administrateur'
+            : loggedUser.role === 'redacteur'
+            ? 'Rédacteur'
+            : 'Lecteur';
+        addToast(`Bienvenue, ${loggedUser.name} (${roleLabel})`, 'success');
         return { ok: true, user: loggedUser };
       } catch (fbErr: unknown) {
         // Fallback to local Express API only when running with a live JSON server
@@ -705,9 +851,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     try {
       const credential = await signInWithGoogle();
       const fbUser = credential.user;
-      const { user: cloudUser, transactions: cloudTxs } =
-        await fetchUserProfileAndTransactionsFromFirestore();
-      let syncedUser = buildUserFromFirebase(fbUser, cloudUser);
+      const [{ user: cloudUser, transactions: cloudTxs }, resolvedRole] = await Promise.all([
+        fetchUserProfileAndTransactionsFromFirestore(),
+        resolveUserRoleFromFirestore(fbUser.uid, fbUser.email, Boolean(fbUser.emailVerified))
+      ]);
+      let syncedUser = buildUserFromFirebase(fbUser, cloudUser, undefined, resolvedRole);
 
       // Optional silent sync with local Express dev backend (skipped seamlessly on Netlify)
       try {
@@ -913,9 +1061,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setIsEmailVerified(verified);
 
       if (verified) {
-        const { user: cloudUser, transactions: cloudTxs } =
-          await fetchUserProfileAndTransactionsFromFirestore();
-        const updatedUser = buildUserFromFirebase(refreshed, cloudUser);
+        const [{ user: cloudUser, transactions: cloudTxs }, resolvedRole] = await Promise.all([
+          fetchUserProfileAndTransactionsFromFirestore(),
+          resolveUserRoleFromFirestore(refreshed.uid, refreshed.email, true)
+        ]);
+        const updatedUser = buildUserFromFirebase(refreshed, cloudUser, undefined, resolvedRole);
         setUsers(prev => {
           const exists = prev.some(u => u.id === updatedUser.id);
           return exists
@@ -1548,6 +1698,56 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [offers, pushActivity, addToast]
   );
 
+  const updateUserRole = useCallback(
+    async (
+      userId: string,
+      nextRole: Exclude<UserRole, 'visiteur'>
+    ): Promise<{ ok: boolean; error?: string }> => {
+      const target = users.find(u => u.id === userId || u.uid === userId);
+      if (!target) {
+        const err = 'Utilisateur introuvable.';
+        addToast(err, 'error');
+        return { ok: false, error: err };
+      }
+
+      if (isOwnerAdminEmail(target.email) && nextRole !== 'administrateur') {
+        const err = 'Le compte propriétaire principal ne peut pas être rétrogradé.';
+        addToast(err, 'error');
+        return { ok: false, error: err };
+      }
+
+      if (auth.currentUser && target.uid) {
+        const cloudRes = await setUserRoleInFirestore(
+          { uid: target.uid, email: target.email },
+          nextRole
+        );
+        if (!cloudRes.ok) {
+          const err = cloudRes.error || 'Impossible de mettre à jour le rôle dans Firestore.';
+          addToast(err, 'error');
+          return { ok: false, error: err };
+        }
+      }
+
+      setUsers(prev =>
+        prev.map(u => (u.id === target.id ? { ...u, role: nextRole } : u))
+      );
+
+      const roleLabel: Record<Exclude<UserRole, 'visiteur'>, string> = {
+        administrateur: 'Administrateur',
+        redacteur: 'Rédacteur',
+        lecteur: 'Lecteur'
+      };
+      pushActivity(
+        `a attribué le rôle ${roleLabel[nextRole]} à`,
+        `${target.name} (${target.email})`,
+        'subscriber'
+      );
+      addToast(`Rôle de ${target.name} mis à jour : ${roleLabel[nextRole]}`, 'success');
+      return { ok: true };
+    },
+    [users, pushActivity, addToast]
+  );
+
   const updateOffer = useCallback(
     (id: string, patch: Partial<SubscriptionOffer>) => {
       setOffers(prev =>
@@ -1571,6 +1771,304 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       addToast('Offre d’abonnement mise à jour.', 'success');
     },
     [pushActivity, addToast]
+  );
+
+  // Real Payment Gateways (SasPay FCFA, Stripe Card/Apple Pay EUR, PayPal EUR)
+  const initiateGatewayPayment = useCallback(
+    async ({
+      mode,
+      provider,
+      offerId,
+      articleId,
+      articleTitle,
+      payerName,
+      payerPhone,
+      payerEmail
+    }: {
+      mode: 'subscription' | 'single';
+      provider: PaymentProviderName;
+      offerId?: string;
+      articleId?: string;
+      articleTitle?: string;
+      payerName: string;
+      payerPhone: string;
+      payerEmail?: string;
+    }): Promise<GatewayCheckoutLaunchResult> => {
+      try {
+        const returnOrigin =
+          typeof window !== 'undefined' ? window.location.origin : 'https://letemps.ci';
+
+        const res = await fetch('/api/payments/create-checkout', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            mode,
+            provider,
+            offerId,
+            articleId,
+            articleTitle,
+            payerName: payerName.trim(),
+            payerPhone: payerPhone.trim(),
+            payerEmail: payerEmail?.trim() || currentUser?.email || undefined,
+            userId: currentUser?.id || guestAccess?.id || undefined,
+            returnOrigin
+          })
+        });
+
+        const data = await res.json().catch(() => ({}));
+        if (data?.requiresSimulation) {
+          return { ok: true, requiresSimulation: true, gateway: data.gateway };
+        }
+
+        if (!res.ok || !data?.ok || !data?.checkoutUrl) {
+          const err = data?.error || 'Impossible d’initialiser la session de paiement sécurisée.';
+          addToast(err, 'error');
+          return { ok: false, error: err };
+        }
+
+        const matchedOffer = offers.find(o => o.id === offerId) || offers[1] || offers[0];
+        const useEuro = isEuroProvider(provider);
+        const amountFcfa =
+          mode === 'single' ? SINGLE_ARTICLE_PRICE : matchedOffer?.priceAmount || 4000;
+
+        const pending: PendingCheckoutRecord = {
+          mode,
+          provider,
+          gateway: data.gateway as PaymentGatewayKey,
+          gatewayRef: data.gatewayRef,
+          reference: data.reference || `LT-${Date.now().toString().slice(-6)}`,
+          offerId: mode === 'single' ? `article:${articleId || ''}` : matchedOffer?.id || 'mensuel',
+          offerName:
+            mode === 'single'
+              ? `Achat à l’unité — ${articleTitle || 'Article Le Temps'}`
+              : matchedOffer?.name || 'Abonnement Mensuel',
+          articleId,
+          articleTitle,
+          payerName: payerName.trim(),
+          payerPhone: payerPhone.trim(),
+          payerEmail: payerEmail?.trim() || currentUser?.email || undefined,
+          amount:
+            typeof data.amount === 'number'
+              ? data.amount
+              : useEuro
+              ? fcfaToEur(amountFcfa)
+              : amountFcfa,
+          amountFcfa: typeof data.amountFcfa === 'number' ? data.amountFcfa : amountFcfa,
+          currency: data.currency === 'EUR' || useEuro ? 'EUR' : 'FCFA',
+          durationDays: mode === 'single' ? 0 : matchedOffer?.durationDays || 30,
+          createdAt: new Date().toISOString()
+        };
+
+        try {
+          sessionStorage.setItem(PENDING_CHECKOUT_KEY, JSON.stringify(pending));
+        } catch {
+          // Ignore storage quota issues
+        }
+
+        return {
+          ok: true,
+          checkoutUrl: data.checkoutUrl,
+          gateway: data.gateway,
+          gatewayRef: data.gatewayRef,
+          reference: pending.reference
+        };
+      } catch (err) {
+        const message =
+          err instanceof Error
+            ? err.message
+            : 'Erreur réseau lors de la connexion au prestataire de paiement.';
+        addToast(message, 'error');
+        return { ok: false, error: message };
+      }
+    },
+    [offers, currentUser, guestAccess, addToast]
+  );
+
+  const verifyGatewayReturn = useCallback(
+    async ({
+      gateway,
+      gatewayRef,
+      ref
+    }: {
+      gateway?: PaymentGatewayKey;
+      gatewayRef?: string;
+      ref?: string;
+    }): Promise<GatewayVerifyReturnResult> => {
+      let pending: PendingCheckoutRecord | null = null;
+      try {
+        const raw = sessionStorage.getItem(PENDING_CHECKOUT_KEY);
+        if (raw) pending = JSON.parse(raw) as PendingCheckoutRecord;
+      } catch {
+        pending = null;
+      }
+
+      const resolvedGateway = gateway || pending?.gateway;
+      const resolvedGatewayRef = gatewayRef || pending?.gatewayRef;
+      const resolvedRef = ref || pending?.reference;
+
+      if (!resolvedGateway || !resolvedGatewayRef) {
+        return {
+          ok: false,
+          error:
+            'Impossible de retrouver la référence de transaction à vérifier. Consultez votre espace abonné si vous avez déjà payé.'
+        };
+      }
+
+      try {
+        const res = await fetch('/api/payments/verify', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            gateway: resolvedGateway,
+            gatewayRef: resolvedGatewayRef,
+            reference: resolvedRef
+          })
+        });
+        const data = await res.json().catch(() => ({}));
+
+        if (!res.ok || !data?.ok || !data?.paid) {
+          return {
+            ok: false,
+            error:
+              data?.error ||
+              'Le paiement n’a pas encore été confirmé par le prestataire. Veuillez réessayer.'
+          };
+        }
+
+        // Prevent duplicate transaction recording on page reload
+        const existingTx = transactions.find(
+          t =>
+            (resolvedGatewayRef && t.gatewayRef === resolvedGatewayRef) ||
+            (resolvedRef && t.reference === resolvedRef)
+        );
+        if (existingTx) {
+          try {
+            sessionStorage.removeItem(PENDING_CHECKOUT_KEY);
+          } catch {
+            // ignore
+          }
+          return { ok: true, transaction: existingTx, articleId: existingTx.articleId };
+        }
+
+        const providerName: PaymentProviderName =
+          pending?.provider ||
+          (resolvedGateway === 'paypal'
+            ? 'PayPal'
+            : resolvedGateway === 'stripe'
+            ? 'Stripe'
+            : 'SasPay');
+
+        const isSingle = pending?.mode === 'single' || Boolean(pending?.articleId);
+        const now = new Date();
+        const nowIso = now.toISOString();
+        const durationDays = pending?.durationDays || 30;
+        const verifiedCurrency: 'FCFA' | 'EUR' =
+          data.currency === 'EUR' || pending?.currency === 'EUR' ? 'EUR' : 'FCFA';
+        const verifiedAmount =
+          typeof data.amount === 'number' && data.amount > 0
+            ? data.amount
+            : pending?.amount || (verifiedCurrency === 'EUR' ? fcfaToEur(4000) : 4000);
+        const verifiedAmountFcfa =
+          pending?.amountFcfa ||
+          (verifiedCurrency === 'EUR'
+            ? Math.round(verifiedAmount * EUR_TO_FCFA_RATE)
+            : verifiedAmount);
+
+        const tx: Transaction = {
+          id: 'tx_' + Date.now(),
+          reference: resolvedRef || `LT-${Math.floor(100000 + Math.random() * 900000)}`,
+          gatewayRef: data.gatewayRef || resolvedGatewayRef,
+          paymentMode: (data.mode as PaymentGatewayMode) || 'live',
+          userId: currentUser?.id || guestAccess?.id || 'guest',
+          userName: pending?.payerName || currentUser?.name || guestAccess?.pseudo || 'Lecteur',
+          userEmail:
+            pending?.payerEmail ||
+            currentUser?.email ||
+            (isSingle ? 'Accès Invité (sans compte)' : ''),
+          accessType: currentUser ? 'subscriber' : 'guest',
+          offerId: pending?.offerId || (isSingle ? `article:${pending?.articleId || ''}` : 'mensuel'),
+          offerName: pending?.offerName || 'Abonnement Mensuel',
+          articleId: pending?.articleId,
+          amount: verifiedAmount,
+          amountFcfa: verifiedAmountFcfa,
+          currency: verifiedCurrency,
+          provider: providerName,
+          phone: pending?.payerPhone || currentUser?.phone || guestAccess?.phone || '',
+          status: 'succeeded',
+          date: nowIso
+        };
+
+        setTransactions(prev => [tx, ...prev]);
+
+        if (isSingle && pending?.articleId) {
+          const targetArticleId = pending.articleId;
+          if (currentUser) {
+            const updatedUser: UserAccount = {
+              ...currentUser,
+              purchasedArticleIds: Array.from(
+                new Set([...(currentUser.purchasedArticleIds ?? []), targetArticleId])
+              ),
+              phone: tx.phone || currentUser.phone
+            };
+            setUsers(prev => prev.map(u => (u.id === updatedUser.id ? updatedUser : u)));
+            void recordAuthenticatedPaymentInFirestore(tx, updatedUser);
+          } else {
+            const localToken = guestToken || `guest_${Date.now()}`;
+            const updatedGuest: GuestAccess = {
+              id: guestAccess?.id || `guest_${Date.now()}`,
+              guestToken: localToken,
+              pseudo: tx.userName || guestAccess?.pseudo || 'Invité',
+              phone: tx.phone || guestAccess?.phone || '',
+              purchasedArticleIds: Array.from(
+                new Set([...(guestAccess?.purchasedArticleIds ?? []), targetArticleId])
+              ),
+              createdAt: guestAccess?.createdAt || nowIso,
+              updatedAt: nowIso
+            };
+            setGuestToken(localToken);
+            setGuestAccess(updatedGuest);
+          }
+        } else if (currentUser) {
+          const end = new Date(now.getTime() + durationDays * 86400000);
+          const updatedUser: UserAccount = {
+            ...currentUser,
+            subscriptionStatus: 'active',
+            planId: pending?.offerId || 'mensuel',
+            planName: pending?.offerName || 'Abonnement Mensuel',
+            startDate: nowIso,
+            endDate: end.toISOString(),
+            paymentMethod: providerName,
+            phone: tx.phone || currentUser.phone
+          };
+          setUsers(prev => prev.map(u => (u.id === updatedUser.id ? updatedUser : u)));
+          void recordAuthenticatedPaymentInFirestore(tx, updatedUser);
+        }
+
+        try {
+          sessionStorage.removeItem(PENDING_CHECKOUT_KEY);
+        } catch {
+          // ignore
+        }
+
+        addToast(
+          isSingle
+            ? 'Paiement confirmé ! Votre article est débloqué.'
+            : `Paiement ${providerName} confirmé ! Votre abonnement est actif.`,
+          'success'
+        );
+
+        return { ok: true, transaction: tx, articleId: pending?.articleId };
+      } catch (err) {
+        return {
+          ok: false,
+          error:
+            err instanceof Error
+              ? err.message
+              : 'Impossible de vérifier le statut du paiement auprès du serveur.'
+        };
+      }
+    },
+    [transactions, currentUser, guestAccess, guestToken, addToast]
   );
 
   // Simulated Payments (Mobile Money FCFA & PayPal / Apple Pay / Carte bancaire EUR — autonome sur Netlify)
@@ -1987,6 +2485,42 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (currentRole === 'administrateur') {
       void refreshFacebookStatus();
       void refreshContactMessages();
+    } else if (currentRole === 'redacteur') {
+      void fetchEditorialWorkspaceFromFirestore().then(editorial => {
+        if (!editorial) return;
+        if (editorial.articles.length > 0) {
+          setArticles(prev => {
+            const map = new Map(prev.map(a => [a.id, a]));
+            editorial.articles.forEach(a => map.set(a.id, a));
+            return Array.from(map.values()).sort((a, b) =>
+              b.published_at.localeCompare(a.published_at)
+            );
+          });
+        }
+        if (editorial.categories.length > 0) {
+          setCategories(prev => {
+            const map = new Map(prev.map(c => [c.id, c]));
+            editorial.categories.forEach(c => map.set(c.id, c));
+            return Array.from(map.values());
+          });
+        }
+        if (editorial.media.length > 0) {
+          setMedia(prev => {
+            const map = new Map(prev.map(m => [m.id, m]));
+            editorial.media.forEach(m => map.set(m.id, m));
+            return Array.from(map.values());
+          });
+        }
+        if (editorial.comments.length > 0) {
+          setComments(prev => {
+            const map = new Map(prev.map(c => [c.id, c]));
+            editorial.comments.forEach(c => map.set(c.id, c));
+            return Array.from(map.values()).sort((a, b) =>
+              b.date.localeCompare(a.date)
+            );
+          });
+        }
+      });
     }
   }, [currentRole, refreshFacebookStatus, refreshContactMessages]);
 
@@ -2356,8 +2890,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     deleteComment,
     likeComment,
     updateSubscriberStatus,
+    updateUserRole,
     updateOffer,
     hasArticleAccess,
+    paymentConfig,
+    refreshPaymentConfig,
+    initiateGatewayPayment,
+    verifyGatewayReturn,
     processSimulatedPayment,
     processSingleArticlePayment,
     facebookSyncConfig,

@@ -74,7 +74,7 @@ export function Navigation({
     return `rubrique:${slug}`;
   };
 
-  const isAdmin = currentRole === 'administrateur';
+  const isEditorialStaff = currentRole === 'administrateur' || currentRole === 'redacteur';
 
   const isAccueilActive =
     currentRoute === 'home' ||
@@ -279,8 +279,8 @@ export function Navigation({
               <span>Mon espace</span>
             </button>
 
-            {/* 6. Back-Office (Admin uniquement) */}
-            {isAdmin && (
+            {/* 6. Back-Office (Admin & Rédacteur) */}
+            {isEditorialStaff && (
               <button
                 onClick={() => handleNavClick('redaction')}
                 className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-sm text-[11px] font-bold uppercase tracking-[0.12em] transition-colors cursor-pointer ${
@@ -290,7 +290,7 @@ export function Navigation({
                 }`}
               >
                 <LayoutDashboard className="w-3.5 h-3.5" />
-                <span>Back-Office</span>
+                <span>{currentRole === 'redacteur' ? 'Rédaction' : 'Back-Office'}</span>
               </button>
             )}
           </div>
@@ -466,13 +466,13 @@ export function Navigation({
             >
               Abonnement
             </button>
-            {isAdmin && (
+            {isEditorialStaff && (
               <button
                 onClick={() => handleNavClick('redaction')}
                 className="col-span-2 p-2.5 rounded-sm bg-[#111315] text-[#53b4d8] border border-[#3d9ec2]/40 text-left cursor-pointer flex items-center gap-2"
               >
                 <LayoutDashboard className="w-4 h-4" />
-                <span>Back-Office Rédaction</span>
+                <span>{currentRole === 'redacteur' ? 'Espace Rédacteur' : 'Back-Office Rédaction'}</span>
               </button>
             )}
           </div>

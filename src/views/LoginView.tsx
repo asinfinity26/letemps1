@@ -19,7 +19,7 @@ import { useNewsStore } from '../data/store';
 
 interface LoginViewProps {
   onNavigate: (route: string) => void;
-  onPostAuth?: (role: 'administrateur' | 'lecteur') => boolean | void;
+  onPostAuth?: (role: 'administrateur' | 'redacteur' | 'lecteur') => boolean | void;
 }
 
 export function LoginView({ onNavigate, onPostAuth }: LoginViewProps) {
@@ -33,9 +33,9 @@ export function LoginView({ onNavigate, onPostAuth }: LoginViewProps) {
   const [error, setError] = useState<string | null>(null);
   const [resetNotice, setResetNotice] = useState<string | null>(null);
   const [isSuccess, setIsSuccess] = useState(false);
-  const [loggedRole, setLoggedRole] = useState<'administrateur' | 'lecteur' | null>(null);
+  const [loggedRole, setLoggedRole] = useState<'administrateur' | 'redacteur' | 'lecteur' | null>(null);
 
-  const finishAuthRedirect = (role: 'administrateur' | 'lecteur') => {
+  const finishAuthRedirect = (role: 'administrateur' | 'redacteur' | 'lecteur') => {
     setIsSuccess(true);
     setLoggedRole(role);
 
@@ -43,7 +43,7 @@ export function LoginView({ onNavigate, onPostAuth }: LoginViewProps) {
       if (onPostAuth && onPostAuth(role) === true) {
         return;
       }
-      if (role === 'administrateur') {
+      if (role === 'administrateur' || role === 'redacteur') {
         onNavigate('redaction');
       } else {
         onNavigate('mon-compte');
@@ -146,6 +146,8 @@ export function LoginView({ onNavigate, onPostAuth }: LoginViewProps) {
             <p className="text-xs">
               {loggedRole === 'administrateur'
                 ? 'Ouverture du tableau de bord administrateur...'
+                : loggedRole === 'redacteur'
+                ? 'Ouverture de votre espace rédacteur...'
                 : 'Redirection vers votre espace personnel...'}
             </p>
           </div>

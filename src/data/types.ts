@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-export type UserRole = 'visiteur' | 'lecteur' | 'administrateur';
+export type UserRole = 'visiteur' | 'lecteur' | 'redacteur' | 'administrateur';
 
 export type SubscriptionStatus = 'none' | 'active' | 'expired' | 'pending';
 
@@ -15,9 +15,27 @@ export type PaymentProviderName =
   | 'Orange Money'
   | 'MTN Mobile Money'
   | 'Wave'
+  | 'Moov Money'
+  | 'SasPay'
   | 'PayPal'
   | 'Apple Pay'
-  | 'Carte bancaire';
+  | 'Carte bancaire'
+  | 'Stripe';
+
+export type PaymentGatewayKey = 'saspay' | 'stripe' | 'paypal';
+export type PaymentGatewayMode = 'live' | 'sandbox' | 'simulation';
+
+export interface PaymentGatewayStatus {
+  mode: PaymentGatewayMode;
+  configured: boolean;
+  label: string;
+}
+
+export interface PaymentConfigResponse {
+  ok: boolean;
+  gateways: Record<PaymentGatewayKey, PaymentGatewayStatus>;
+  anyRealGatewayConfigured: boolean;
+}
 
 export type TransactionStatus = 'succeeded' | 'failed';
 
@@ -126,6 +144,8 @@ export interface Transaction {
   phone: string;
   status: TransactionStatus;
   failureReason?: string;
+  gatewayRef?: string;
+  paymentMode?: PaymentGatewayMode;
   date: string;
 }
 

@@ -68,6 +68,7 @@ test('Dirty Dozen #1 & #2: blocks self-assigned admin role and shadow field inje
 
   assert.equal(validateUserCreate(auth, 'uid_reader_1', base), true);
   assert.equal(validateUserCreate(auth, 'uid_reader_1', { ...base, role: 'administrateur' }), false);
+  assert.equal(validateUserCreate(auth, 'uid_reader_1', { ...base, role: 'redacteur' }), false);
   assert.equal(validateUserCreate(auth, 'uid_reader_1', { ...base, isVerifiedAdmin: true }), false);
 });
 
@@ -95,4 +96,32 @@ test('Contact messages enforce PII isolation, new status on create, and admin-on
   assert.match(rulesContent, /isValidUrlList\(data\.gallery_images, 12\)/);
   assert.match(rulesContent, /data\.sourcePlatform == 'facebook'/);
 });
+
+test('RBAC separates Editor (redacteur) editorial rights from Admin financial & user PII rights', () => {
+  assert.match(rulesContent, /function isEditor\(\)/);
+  assert.match(rulesContent, /function isEditorialStaff\(\)\s*\{\s*return isAdmin\(\) \|\| isEditor\(\);/);
+  assert.match(rulesContent, /match \/editors\/\{uid\}/);
+  assert.match(rulesContent, /data\.role in \['lecteur', 'redacteur', 'administrateur'\]/);
+  // Editorial collections allow isEditorialStaff
+  assert.match(rulesContent, /match \/articles\/\{articleId\}[\s\S]*?allow create: if isEditorialStaff\(\)/);
+  assert.match(rulesContent, /match \/categories\/\{categoryId\}[\s\S]*?allow create: if isEditorialStaff\(\)/);
+  assert.match(rulesContent, /match \/media_items\/\{mediaId\}[\s\S]*?allow create: if isEditorialStaff\(\)/);
+  assert.match(rulesContent, /match \/comments\/\{commentId\}[\s\S]*?isEditorialStaff\(\)/);
+  // Financial & PII collections remain strictly isAdmin() (never isEditorialStaff)
+  assert.match(rulesContent, /match \/subscription_offers\/\{offerId\}[\s\S]*?allow create: if isAdmin\(\)/);
+  assert.match(rulesContent, /match \/users\/\{userId\}[\s\S]*?allow get: if isValidId\(userId\) && \(isOwner\(userId\) \|\| isAdmin\(\)\)/);
+  assert.match(rulesContent, /match \/transactions\/\{transactionId\}[\s\S]*?allow update: if isAdmin\(\)/);
+  assert.match(rulesContent, /match \/editors\/\{uid\}[\s\S]*?allow create: if isAdmin\(\)/);
+  assert.match(rulesContent, /match \/admins\/\{uid\}[\s\S]*?allow create: if isAdmin\(\)/);
+});
+
+test('Transactions support SasPay, Moov Money, Stripe, gatewayRef, and paymentMode', () => {
+  assert.match(rulesContent, /'Moov Money'/);
+  assert.match(rulesContent, /'SasPay'/);
+  assert.match(rulesContent, /'Stripe'/);
+  assert.match(rulesContent, /'gatewayRef'/);
+  assert.match(rulesContent, /'paymentMode'/);
+  assert.match(rulesContent, /data\.paymentMode in \['live', 'sandbox', 'simulation'\]/);
+});
+
 

@@ -184,11 +184,15 @@ export function ArticleView({
           {/* Barre de signature et partage */}
           <div className="flex flex-wrap items-center justify-between gap-4 pb-2 text-xs text-[#575c63] dark:text-slate-400">
             <div className="flex items-center flex-wrap gap-x-3 gap-y-1.5">
-              <span className="font-semibold text-[#111315] dark:text-[#f4f2ed] flex items-center gap-1.5">
-                <User className="w-3.5 h-3.5 text-[#277898] dark:text-[#53b4d8]" />
-                {article.author}
-              </span>
-              <span>·</span>
+              {article.author?.trim() && (
+                <>
+                  <span className="font-semibold text-[#111315] dark:text-[#f4f2ed] flex items-center gap-1.5">
+                    <User className="w-3.5 h-3.5 text-[#277898] dark:text-[#53b4d8]" />
+                    {article.author}
+                  </span>
+                  <span>·</span>
+                </>
+              )}
               <span className="flex items-center gap-1">
                 <Calendar className="w-3.5 h-3.5" />
                 {formatDateFr(article.published_at)}
@@ -547,7 +551,7 @@ export function ArticleView({
                       <img
                         src={rel.image_url}
                         alt={rel.title}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                        className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-500"
                       />
                     </div>
                     <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.12em]">

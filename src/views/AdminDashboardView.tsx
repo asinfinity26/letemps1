@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   LayoutDashboard,
   FileText,
@@ -46,7 +46,8 @@ import {
   ContactMessageStatus,
   Journalist,
   SubscriptionOffer,
-  SubscriptionStatus
+  SubscriptionStatus,
+  UserRole
 } from '../data/types';
 import {
   formatDateFr,
@@ -55,6 +56,7 @@ import {
   formatAmountWithCurrency,
   useNewsStore
 } from '../data/store';
+import { isOwnerAdminEmail } from '../lib/authErrors';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { FacebookSyncPanel } from '../components/FacebookSyncPanel';
 
@@ -141,6 +143,8 @@ function readImageFileAsDataUrl(file: File): Promise<string> {
 export function AdminDashboardView({ onNavigate, onSelectArticle }: AdminDashboardViewProps) {
   const {
     currentUser,
+    currentRole,
+    users,
     articles,
     journalists,
     categories,
@@ -168,6 +172,7 @@ export function AdminDashboardView({ onNavigate, onSelectArticle }: AdminDashboa
     moderateComment,
     deleteComment,
     updateSubscriberStatus,
+    updateUserRole,
     updateOffer,
     updateContactMessageStatus,
     deleteContactMessage,
@@ -176,9 +181,17 @@ export function AdminDashboardView({ onNavigate, onSelectArticle }: AdminDashboa
     addToast
   } = useNewsStore();
 
+  const isAdmin = currentRole === 'administrateur';
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [globalSearch, setGlobalSearch] = useState('');
+
+  useEffect(() => {
+    const editorialTabs: AdminTab[] = ['overview', 'articles', 'categories', 'media', 'comments'];
+    if (!isAdmin && !editorialTabs.includes(activeTab)) {
+      setActiveTab('overview');
+    }
+  }, [isAdmin, activeTab]);
 
   // Confirm modal state
   const [confirmState, setConfirmState] = useState<{
@@ -239,8 +252,10 @@ export function AdminDashboardView({ onNavigate, onSelectArticle }: AdminDashboa
   // Comments filter
   const [commentTab, setCommentTab] = useState<'all' | CommentStatus>('pending');
 
-  // Subscribers filter
+  // Subscribers & team roles filter
   const [subFilter, setSubFilter] = useState<'all' | SubscriptionStatus>('all');
+  const [roleFilter, setRoleFilter] = useState<'all' | 'staff' | 'lecteur'>('all');
+  const [updatingRoleId, setUpdatingRoleId] = useState<string | null>(null);
 
   // Offers modal
   const [editingOffer, setEditingOffer] = useState<SubscriptionOffer | null>(null);
@@ -470,18 +485,33 @@ export function AdminDashboardView({ onNavigate, onSelectArticle }: AdminDashboa
     });
   }, [comments, commentTab, globalSearch]);
 
-  const filteredReaders = useMemo(() => {
+  const filteredAccounts = useMemo(() => {
     const q = globalSearch.trim().toLowerCase();
-    return readers.filter(r => {
-      const matchStatus = subFilter === 'all' || r.subscriptionStatus === subFilter;
-      const matchSearch =
-        !q ||
-        r.name.toLowerCase().includes(q) ||
-        r.email.toLowerCase().includes(q) ||
-        (r.planName || '').toLowerCase().includes(q);
-      return matchStatus && matchSearch;
-    });
-  }, [readers, subFilter, globalSearch]);
+    const roleRank = (r: Exclude<UserRole, 'visiteur'>) =>
+      r === 'administrateur' ? 0 : r === 'redacteur' ? 1 : 2;
+    return [...users]
+      .filter(u => {
+        const matchRole =
+          roleFilter === 'all' ||
+          (roleFilter === 'staff'
+            ? u.role === 'administrateur' || u.role === 'redacteur'
+            : u.role === 'lecteur');
+        const matchStatus = subFilter === 'all' || u.subscriptionStatus === subFilter;
+        const matchSearch =
+          !q ||
+          u.name.toLowerCase().includes(q) ||
+          u.email.toLowerCase().includes(q) ||
+          u.role.toLowerCase().includes(q) ||
+          (u.planName || '').toLowerCase().includes(q);
+        return matchRole && matchStatus && matchSearch;
+      })
+      .sort((a, b) => roleRank(a.role) - roleRank(b.role));
+  }, [users, roleFilter, subFilter, globalSearch]);
+
+  const staffCount = useMemo(
+    () => users.filter(u => u.role === 'administrateur' || u.role === 'redacteur').length,
+    [users]
+  );
 
   const filteredTransactions = useMemo(() => {
     const q = globalSearch.trim().toLowerCase();
@@ -516,19 +546,27 @@ export function AdminDashboardView({ onNavigate, onSelectArticle }: AdminDashboa
     });
   }, [contactMessages, contactFilter, globalSearch]);
 
-  const navItems: { id: AdminTab; label: string; icon: React.ReactNode; badge?: number }[] = [
+  const allNavItems: {
+    id: AdminTab;
+    label: string;
+    icon: React.ReactNode;
+    badge?: number;
+    adminOnly?: boolean;
+  }[] = [
     { id: 'overview', label: 'Tableau de bord', icon: <LayoutDashboard className="w-4 h-4" /> },
     { id: 'articles', label: 'Articles', icon: <FileText className="w-4 h-4" />, badge: stats.pendingReviewCount || undefined },
-    { id: 'facebook', label: 'Sync Facebook', icon: <RefreshCw className="w-4 h-4" /> },
+    { id: 'facebook', label: 'Sync Facebook', icon: <RefreshCw className="w-4 h-4" />, adminOnly: true },
     { id: 'categories', label: 'Catégories', icon: <FolderOpen className="w-4 h-4" /> },
     { id: 'media', label: 'Médias', icon: <ImageIcon className="w-4 h-4" /> },
-    { id: 'journalists', label: 'Journalistes', icon: <Users className="w-4 h-4" /> },
+    { id: 'journalists', label: 'Journalistes', icon: <Users className="w-4 h-4" />, adminOnly: true },
     { id: 'comments', label: 'Commentaires', icon: <MessageSquare className="w-4 h-4" />, badge: stats.pendingComments || undefined },
-    { id: 'contact', label: 'Messages Contact', icon: <Mail className="w-4 h-4" />, badge: unreadContactCount || undefined },
-    { id: 'subscribers', label: 'Abonnés & Lecteurs', icon: <CreditCard className="w-4 h-4" /> },
-    { id: 'offers', label: 'Offres', icon: <Tag className="w-4 h-4" /> },
-    { id: 'transactions', label: 'Transactions', icon: <Receipt className="w-4 h-4" /> }
+    { id: 'contact', label: 'Messages Contact', icon: <Mail className="w-4 h-4" />, badge: unreadContactCount || undefined, adminOnly: true },
+    { id: 'subscribers', label: 'Équipe & Abonnés', icon: <CreditCard className="w-4 h-4" />, adminOnly: true },
+    { id: 'offers', label: 'Offres', icon: <Tag className="w-4 h-4" />, adminOnly: true },
+    { id: 'transactions', label: 'Transactions', icon: <Receipt className="w-4 h-4" />, adminOnly: true }
   ];
+
+  const navItems = isAdmin ? allNavItems : allNavItems.filter(item => !item.adminOnly);
 
   const handleSelectTab = (tab: AdminTab, articleFilter?: string) => {
     setActiveTab(tab);
@@ -616,7 +654,9 @@ export function AdminDashboardView({ onNavigate, onSelectArticle }: AdminDashboa
           <div className="hidden sm:flex items-center gap-2 pl-2 border-l border-slate-800">
             <div className="text-right">
               <div className="text-xs font-bold leading-none">{currentUser?.name}</div>
-              <div className="text-[10px] text-cyan-300 mt-0.5">Administrateur</div>
+              <div className="text-[10px] text-cyan-300 mt-0.5">
+                {isAdmin ? 'Administrateur' : 'Rédacteur'}
+              </div>
             </div>
             <button
               type="button"
@@ -754,16 +794,18 @@ export function AdminDashboardView({ onNavigate, onSelectArticle }: AdminDashboa
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-                  <button
-                    type="button"
-                    disabled={isSyncingCloud}
-                    onClick={() => void syncAllDataToCloud()}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-sm border border-[#277898] text-[#277898] dark:text-[#5cc2e6] hover:bg-[#277898]/10 disabled:opacity-60 text-xs font-bold uppercase tracking-wider transition cursor-pointer"
-                    title="Enregistrer tous les articles, catégories, offres, médias et journalistes dans Firestore"
-                  >
-                    <Database className="w-3.5 h-3.5" />
-                    <span>{isSyncingCloud ? 'Synchronisation...' : 'Sync Base Cloud'}</span>
-                  </button>
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      disabled={isSyncingCloud}
+                      onClick={() => void syncAllDataToCloud()}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-sm border border-[#277898] text-[#277898] dark:text-[#5cc2e6] hover:bg-[#277898]/10 disabled:opacity-60 text-xs font-bold uppercase tracking-wider transition cursor-pointer"
+                      title="Enregistrer tous les articles, catégories, offres, médias et journalistes dans Firestore"
+                    >
+                      <Database className="w-3.5 h-3.5" />
+                      <span>{isSyncingCloud ? 'Synchronisation...' : 'Sync Base Cloud'}</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={openNewArticleModal}
@@ -916,7 +958,7 @@ export function AdminDashboardView({ onNavigate, onSelectArticle }: AdminDashboa
                                 )}
                               </td>
                               <td className="p-3 text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                                {art.author}
+                                {art.author?.trim() || '—'}
                               </td>
                               <td className="p-3 text-slate-600 dark:text-slate-300 whitespace-nowrap">
                                 {art.category}
@@ -1140,7 +1182,7 @@ export function AdminDashboardView({ onNavigate, onSelectArticle }: AdminDashboa
                               <div className="text-[11px] text-slate-400 line-clamp-1">{formatDateFr(art.published_at)}</div>
                             </td>
                             <td className="p-3 font-semibold text-slate-700 dark:text-slate-300">{art.category}</td>
-                            <td className="p-3 text-slate-600 dark:text-slate-300">{art.author}</td>
+                            <td className="p-3 text-slate-600 dark:text-slate-300">{art.author?.trim() || '—'}</td>
                             <td className="p-3">
                               <button
                                 type="button"
@@ -1671,31 +1713,52 @@ export function AdminDashboardView({ onNavigate, onSelectArticle }: AdminDashboa
           )}
 
           {/* ============================================================== */}
-          {/* 7. ABONNÉS & LECTEURS                                          */}
+          {/* 7. ÉQUIPE, ABONNÉS & LECTEURS (ADMIN UNIQUEMENT)               */}
           {/* ============================================================== */}
-          {activeTab === 'subscribers' && (
+          {activeTab === 'subscribers' && isAdmin && (
             <div className="space-y-4">
               <div className="px-3 sm:px-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <h1 className="font-serif text-2xl font-bold text-[#111315] dark:text-[#f4f2ed]">
-                    Abonnés & Lecteurs ({filteredReaders.length})
+                    Équipe, Abonnés & Lecteurs ({filteredAccounts.length})
                   </h1>
                   <p className="text-xs text-[#525866] dark:text-[#9ea7b8]">
-                    Modifiez manuellement le statut d’un lecteur (Actif, Expiré, En attente, Non abonné) pour tester le paywall en direct.
+                    {staffCount} membre(s) d’équipe (Administrateurs & Rédacteurs) · {readers.length} lecteur(s) inscrits.
                   </p>
                 </div>
 
-                <select
-                  value={subFilter}
-                  onChange={e => setSubFilter(e.target.value as 'all' | SubscriptionStatus)}
-                  className="px-3 py-2 rounded-sm border border-black/15 dark:border-white/15 bg-white dark:bg-[#121722] text-xs font-semibold text-[#111315] dark:text-[#f4f2ed]"
-                >
-                  <option value="all">Tous les statuts</option>
-                  <option value="active">Actif</option>
-                  <option value="none">Non abonné</option>
-                  <option value="expired">Expiré</option>
-                  <option value="pending">En attente</option>
-                </select>
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    aria-label="Filtrer par rôle"
+                    value={roleFilter}
+                    onChange={e => setRoleFilter(e.target.value as 'all' | 'staff' | 'lecteur')}
+                    className="px-3 py-2 rounded-sm border border-black/15 dark:border-white/15 bg-white dark:bg-[#121722] text-xs font-semibold text-[#111315] dark:text-[#f4f2ed]"
+                  >
+                    <option value="all">Tous les comptes</option>
+                    <option value="staff">Équipe (Admins & Rédacteurs)</option>
+                    <option value="lecteur">Lecteurs uniquement</option>
+                  </select>
+
+                  <select
+                    aria-label="Filtrer par statut d'abonnement"
+                    value={subFilter}
+                    onChange={e => setSubFilter(e.target.value as 'all' | SubscriptionStatus)}
+                    className="px-3 py-2 rounded-sm border border-black/15 dark:border-white/15 bg-white dark:bg-[#121722] text-xs font-semibold text-[#111315] dark:text-[#f4f2ed]"
+                  >
+                    <option value="all">Tous les abonnements</option>
+                    <option value="active">Actif</option>
+                    <option value="none">Non abonné</option>
+                    <option value="expired">Expiré</option>
+                    <option value="pending">En attente</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="mx-3 sm:mx-0 p-3.5 bg-[#f3f1ec] dark:bg-[#171d2a] border border-[#277898]/30 border-l-4 border-l-[#277898] text-xs text-[#2c313a] dark:text-[#d0d5df] leading-relaxed">
+                <strong className="text-[#111315] dark:text-white">
+                  Comment ajouter un Administrateur ou un Rédacteur :
+                </strong>{' '}
+                demandez-lui d’abord de créer son compte sur <em>letemps.ci</em> (via Google ou E-mail vérifié), puis sélectionnez son rôle en 1 clic dans la colonne <strong>Rôle</strong> ci-dessous. Le rôle <strong>Rédacteur</strong> donne accès uniquement aux articles, catégories, médias et commentaires.
               </div>
 
               <div className="bg-white dark:bg-[#121722] rounded-none sm:rounded-sm border-y sm:border border-black/10 dark:border-white/10 overflow-hidden">
@@ -1703,39 +1766,73 @@ export function AdminDashboardView({ onNavigate, onSelectArticle }: AdminDashboa
                   <table className="w-full text-left text-xs">
                     <thead className="bg-[#f3f1ec] dark:bg-[#171d2a] border-b border-black/10 dark:border-white/10 text-[#525866] dark:text-[#9ea7b8] font-bold text-[10px] uppercase tracking-wider">
                       <tr>
-                        <th className="p-3">Lecteur</th>
+                        <th className="p-3">Compte</th>
+                        <th className="p-3">Rôle</th>
                         <th className="p-3">Offre</th>
-                        <th className="p-3">Moyen paiement</th>
+                        <th className="p-3">Paiement</th>
                         <th className="p-3">Validité</th>
-                        <th className="p-3">Transactions</th>
-                        <th className="p-3">Changer le statut</th>
+                        <th className="p-3">Tx</th>
+                        <th className="p-3">Abonnement</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-black/[0.06] dark:divide-white/[0.06]">
-                      {filteredReaders.map(r => {
-                        const txCount = transactions.filter(t => t.userId === r.id).length;
+                      {filteredAccounts.map(u => {
+                        const txCount = transactions.filter(t => t.userId === u.id).length;
+                        const isOwner = isOwnerAdminEmail(u.email);
                         return (
-                          <tr key={r.id} className="hover:bg-[#faf9f6] dark:hover:bg-white/[0.03]">
+                          <tr key={u.id} className="hover:bg-[#faf9f6] dark:hover:bg-white/[0.03]">
                             <td className="p-3">
-                              <div className="font-bold text-[#111315] dark:text-[#f4f2ed]">{r.name}</div>
-                              <div className="text-[11px] text-[#6e7480] dark:text-[#8b93a2]">{r.email}</div>
+                              <div className="font-bold text-[#111315] dark:text-[#f4f2ed] flex items-center gap-1.5">
+                                <span>{u.name}</span>
+                                {isOwner && (
+                                  <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-xs bg-[#277898]/15 text-[#277898] dark:text-[#5cc2e6] text-[9px] font-bold uppercase tracking-wider">
+                                    <Lock className="w-2.5 h-2.5" />
+                                    Propriétaire
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[11px] text-[#6e7480] dark:text-[#8b93a2]">{u.email}</div>
+                            </td>
+                            <td className="p-3">
+                              <select
+                                aria-label={`Rôle de ${u.email}`}
+                                value={u.role}
+                                disabled={isOwner || updatingRoleId === u.id}
+                                onChange={async e => {
+                                  const nextRole = e.target.value as Exclude<UserRole, 'visiteur'>;
+                                  setUpdatingRoleId(u.id);
+                                  await updateUserRole(u.id, nextRole);
+                                  setUpdatingRoleId(null);
+                                }}
+                                className={`px-2.5 py-1.5 rounded-sm border text-xs font-bold ${
+                                  u.role === 'administrateur'
+                                    ? 'border-[#277898] bg-[#277898]/10 text-[#277898] dark:text-[#5cc2e6]'
+                                    : u.role === 'redacteur'
+                                    ? 'border-amber-500/50 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300'
+                                    : 'border-black/15 dark:border-white/15 bg-[#faf9f6] dark:bg-[#0b0e14] text-[#111315] dark:text-[#f4f2ed]'
+                                } ${isOwner ? 'opacity-75 cursor-not-allowed' : 'cursor-pointer'}`}
+                              >
+                                <option value="lecteur">Lecteur</option>
+                                <option value="redacteur">Rédacteur</option>
+                                <option value="administrateur">Administrateur</option>
+                              </select>
                             </td>
                             <td className="p-3 font-semibold text-[#2c313a] dark:text-[#d0d5df]">
-                              {r.planName || '—'}
+                              {u.planName || '—'}
                             </td>
-                            <td className="p-3 text-[#525866] dark:text-[#b6becb]">{r.paymentMethod || '—'}</td>
+                            <td className="p-3 text-[#525866] dark:text-[#b6becb]">{u.paymentMethod || '—'}</td>
                             <td className="p-3 text-[11px] text-[#525866] dark:text-[#9ea7b8]">
-                              {r.endDate ? `Jusqu’au ${formatDateFr(r.endDate)}` : '—'}
+                              {u.endDate ? `Jusqu’au ${formatDateFr(u.endDate)}` : '—'}
                             </td>
                             <td className="p-3 font-mono font-bold tabular-nums text-[#111315] dark:text-[#f4f2ed]">
                               {txCount}
                             </td>
                             <td className="p-3">
                               <select
-                                aria-label={`Statut de ${r.email}`}
-                                value={r.subscriptionStatus}
+                                aria-label={`Statut de ${u.email}`}
+                                value={u.subscriptionStatus}
                                 onChange={e =>
-                                  updateSubscriberStatus(r.id, e.target.value as SubscriptionStatus)
+                                  updateSubscriberStatus(u.id, e.target.value as SubscriptionStatus)
                                 }
                                 className="px-2.5 py-1.5 rounded-sm border border-black/15 dark:border-white/15 bg-[#faf9f6] dark:bg-[#0b0e14] text-[#111315] dark:text-[#f4f2ed] text-xs font-bold cursor-pointer"
                               >

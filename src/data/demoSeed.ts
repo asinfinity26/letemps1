@@ -166,36 +166,340 @@ export const SEED_ARTICLES: Article[] = [
 
 export const SEED_MEDIA: MediaItem[] = [
   {
-    id: 'med_fb_3',
-    title: 'Le Temps — Lancement du nouveau site internet (17 déc. 2026)',
-    url: '/assets/aistudio/3_e210e1a5.jpg',
+    id: 'med_dec_int_1',
+    title: 'Brésil : Raoni Metuktire, icône de la défense de l’Amazonie, est mort à 94 ans',
+    url: '/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.05_1ff515d4.jpeg',
     type: 'image',
-    addedAt: '2026-12-17T12:00:00Z',
-    addedBy: 'Rédaction Le Temps'
+    addedAt: '2026-12-18T11:40:00Z',
+    addedBy: ''
+  },
+  {
+    id: 'med_fb_3',
+    title: 'Le Temps, toujours plus proche de vous : découvrez notre nouveau site internet le 17 décembre 2026',
+    url: '/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.03__2__c20d80e1.jpeg',
+    type: 'image',
+    addedAt: '2026-12-18T11:30:00Z',
+    addedBy: ''
+  },
+  {
+    id: 'med_dec_fl_1',
+    title: 'Xénophobie et préférence nationale : le gouvernement mis en garde',
+    url: '/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.06__1__478e39e9.jpeg',
+    type: 'image',
+    addedAt: '2026-12-18T11:20:00Z',
+    addedBy: ''
+  },
+  {
+    id: 'med_dec_fd_1',
+    title: 'Adjamé : il vole 7,26 millions FCFA et perd tout aux paris sportifs en quelques heures',
+    url: '/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.06__3__7762794e.jpeg',
+    type: 'image',
+    addedAt: '2026-12-18T11:10:00Z',
+    addedBy: ''
+  },
+  {
+    id: 'med_dec_por_1',
+    title: 'Charlette N’Guessan : l’Ivoirienne qui met l’intelligence artificielle au service de l’Afrique',
+    url: '/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.06__2__228ebbd1.jpeg',
+    type: 'image',
+    addedAt: '2026-12-18T11:00:00Z',
+    addedBy: ''
+  },
+  {
+    id: 'med_dec_fl_2',
+    title: 'Du plomb dans des produits de consommation : enfants et femmes enceintes exposés',
+    url: '/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.06_c474e748.jpeg',
+    type: 'image',
+    addedAt: '2026-12-18T10:45:00Z',
+    addedBy: ''
+  },
+  {
+    id: 'med_dec_san_1',
+    title: 'Lutte contre le sida : la Côte d’Ivoire maintient le cap vers 2030',
+    url: '/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.07__1__4011a9c3.jpeg',
+    type: 'image',
+    addedAt: '2026-12-18T10:30:00Z',
+    addedBy: ''
   },
   {
     id: 'med_fb_1',
-    title: 'Flash info — Hommage de Marie Odette Lorougnon pour Gbagbo',
-    url: '/assets/aistudio/1_f1f4cdb2.jpg',
+    title: 'Hommage : les mots de Marie Odette Lorougnon pour Gbagbo',
+    url: '/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.03_26873bfc.jpeg',
     type: 'image',
-    addedAt: '2026-12-17T11:30:00Z',
-    addedBy: 'Rédaction Le Temps'
-  },
-  {
-    id: 'med_fb_2',
-    title: 'Flash info — Dissolution du CEPICI en Conseil des ministres',
-    url: '/assets/aistudio/2_334514a9.jpg',
-    type: 'image',
-    addedAt: '2026-12-16T18:00:00Z',
-    addedBy: 'Rédaction Le Temps'
+    addedAt: '2026-12-17T18:00:00Z',
+    addedBy: ''
   },
   {
     id: 'med_fb_4',
-    title: 'Faits divers — Incendie au restaurant La Terracota de Yvidero à Cocody',
-    url: '/assets/aistudio/4_275e8f05.jpg',
+    title: 'Cocody : le restaurant de Yvidero ravagé par un incendie',
+    url: '/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.03__3__7122bf88.jpeg',
     type: 'image',
-    addedAt: '2026-12-13T20:00:00Z',
-    addedBy: 'Rédaction Le Temps'
+    addedAt: '2026-12-17T15:00:00Z',
+    addedBy: ''
+  },
+  {
+    id: 'med_fb_2',
+    title: 'Côte d’Ivoire : le gouvernement annonce la dissolution du CEPICI',
+    url: '/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.03__1__b2eaa916.jpeg',
+    type: 'image',
+    addedAt: '2026-12-16T18:00:00Z',
+    addedBy: ''
+  },
+  {
+    id: 'med_dec_em_1',
+    title: 'Le Grand Moment — Interview exclusive : Abdon Bayeto',
+    url: '/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.07_6d17e96b.jpeg',
+    type: 'image',
+    addedAt: '2026-12-16T18:00:00Z',
+    addedBy: ''
+  },
+  {
+    id: 'med_dec_em_2',
+    title: 'Tranches de vie — Interview exclusive : Mme Jennifer Bolou',
+    url: '/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.18_4cd60546.jpeg',
+    type: 'image',
+    addedAt: '2026-12-18T12:00:00Z',
+    addedBy: ''
+  },
+  {
+    id: 'med_dec_em_3',
+    title: 'Le Grand Moment — Interview exclusive : Dr Ousmane Chérif',
+    url: '/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.22_31c72ad7.jpeg',
+    type: 'image',
+    addedAt: '2026-12-09T18:00:00Z',
+    addedBy: ''
+  },
+  {
+    id: 'med_dec_ed_6560',
+    title: 'Une Le Temps 18H N° 6560 — Lundi 14 décembre 2026',
+    url: '/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.07__2__672fd472.jpeg',
+    type: 'image',
+    addedAt: '2026-12-14T06:00:00Z',
+    addedBy: ''
+  },
+  {
+    id: 'med_dec_ed_we24',
+    title: 'Une Le Temps Week-end N° 24 — Samedi 12 au vendredi 18 décembre 2026',
+    url: '/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.17__1__7766deb7.jpeg',
+    type: 'image',
+    addedAt: '2026-12-12T06:00:00Z',
+    addedBy: ''
+  },
+  {
+    id: 'med_dec_ed_6558',
+    title: 'Une Le Temps 18H N° 6558 — Jeudi 10 décembre 2026',
+    url: '/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.19__1__8adc9a99.jpeg',
+    type: 'image',
+    addedAt: '2026-12-10T06:00:00Z',
+    addedBy: ''
+  },
+  {
+    id: 'med_dec_ed_6557',
+    title: 'Une Le Temps 18H N° 6557 — Mercredi 9 décembre 2026',
+    url: '/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.18__2__47e41c09.jpeg',
+    type: 'image',
+    addedAt: '2026-12-09T06:00:00Z',
+    addedBy: ''
+  },
+  {
+    id: 'med_dec_ed_6556',
+    title: 'Une Le Temps 18H N° 6556 — Mardi 8 décembre 2026',
+    url: '/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.20__3__67f20fce.jpeg',
+    type: 'image',
+    addedAt: '2026-12-08T06:00:00Z',
+    addedBy: ''
+  },
+  {
+    id: 'med_dec_act_2',
+    title: 'Bingerville : une caravane de solidarité au profit des enfants vulnérables',
+    url: '/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.08__3__516a8f2c.jpeg',
+    type: 'image',
+    addedAt: '2026-12-16T10:00:00Z',
+    addedBy: ''
+  },
+  {
+    id: 'med_dec_act_3',
+    title: 'Hommage à Laurent Gbagbo : Mme Nadiany Bamba Gbagbo marraine de l’événement',
+    url: '/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.17_6eeee07e.jpeg',
+    type: 'image',
+    addedAt: '2026-12-12T10:00:00Z',
+    addedBy: ''
+  },
+  {
+    id: 'med_dec_fl_5',
+    title: 'Taekwondo : Jean-Marc Yacé réélu pour 4 ans',
+    url: '/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.08_75d2ae5a.jpeg',
+    type: 'image',
+    addedAt: '2026-12-15T18:00:00Z',
+    addedBy: ''
+  },
+  {
+    id: 'med_dec_fl_6',
+    title: 'Transit maritime en Côte d’Ivoire : rien ne va plus dans le secteur portuaire',
+    url: '/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.19__2__56def036.jpeg',
+    type: 'image',
+    addedAt: '2026-12-14T18:00:00Z',
+    addedBy: ''
+  },
+  {
+    id: 'med_dec_fl_7',
+    title: 'À 3 ans de la présidentielle en CI : comment Ouattara veut positionner son petit frère',
+    url: '/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.19_dc28701c.jpeg',
+    type: 'image',
+    addedAt: '2026-12-13T18:00:00Z',
+    addedBy: ''
+  },
+  {
+    id: 'med_dec_fl_8',
+    title: 'Chantage sexuel en CI et au Nigeria : comment le FBI traque les criminels',
+    url: '/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.20__2__13b8cbf9.jpeg',
+    type: 'image',
+    addedAt: '2026-12-11T18:00:00Z',
+    addedBy: ''
+  },
+  {
+    id: 'med_dec_fd_3',
+    title: 'Un policier poursuivi pour détournement de plus d’un milliard de francs',
+    url: '/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.12__1__196a3523.jpeg',
+    type: 'image',
+    addedAt: '2026-12-16T14:00:00Z',
+    addedBy: ''
+  },
+  {
+    id: 'med_dec_fd_4',
+    title: 'Angré : un livreur écrasé par un camion après un contrôle de police à Abidjan',
+    url: '/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.17__3__dc739e39.jpeg',
+    type: 'image',
+    addedAt: '2026-12-15T12:00:00Z',
+    addedBy: ''
+  },
+  {
+    id: 'med_dec_fd_5',
+    title: 'Abobo : un Ivoirien interpellé avec l’appui du FBI',
+    url: '/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.18__1__11d089f7.jpeg',
+    type: 'image',
+    addedAt: '2026-12-14T11:00:00Z',
+    addedBy: ''
+  },
+  {
+    id: 'med_dec_fd_6',
+    title: 'Abidjan : plus de 300 accidents en trois jours',
+    url: '/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.18__3__3078d4b4.jpeg',
+    type: 'image',
+    addedAt: '2026-12-13T11:00:00Z',
+    addedBy: ''
+  },
+  {
+    id: 'med_dec_fd_7',
+    title: 'Tanda : un homme retrouvé mort après un incendie dans son studio',
+    url: '/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.20__1__63c50dab.jpeg',
+    type: 'image',
+    addedAt: '2026-12-11T10:00:00Z',
+    addedBy: ''
+  },
+  {
+    id: 'med_dec_fd_8',
+    title: 'Yopougon : un gbaka fait deux morts, le conducteur interpellé',
+    url: '/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.21__1__ff393309.jpeg',
+    type: 'image',
+    addedAt: '2026-12-10T10:00:00Z',
+    addedBy: ''
+  },
+  {
+    id: 'med_dec_por_2',
+    title: 'Fally Ipupa, l’aigle de la musique africaine',
+    url: '/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.08__1__9597fd63.jpeg',
+    type: 'image',
+    addedAt: '2026-12-16T16:00:00Z',
+    addedBy: ''
+  },
+  {
+    id: 'med_dec_por_3',
+    title: 'Dobet Gnahoré : la voix ivoirienne qui fait rayonner l’Afrique à l’international',
+    url: '/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.17__2__e2ab8aba.jpeg',
+    type: 'image',
+    addedAt: '2026-12-14T16:00:00Z',
+    addedBy: ''
+  },
+  {
+    id: 'med_dec_por_4',
+    title: 'Marie-Josée Ta Lou-Smith, la sprinteuse ivoirienne qui défie les limites',
+    url: '/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.19__3__9c3970e7.jpeg',
+    type: 'image',
+    addedAt: '2026-12-12T16:00:00Z',
+    addedBy: ''
+  },
+  {
+    id: 'med_dec_por_5',
+    title: 'Gabriel Tiacoh, le premier héros olympique de la Côte d’Ivoire',
+    url: '/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.21__3__00ea820f.jpeg',
+    type: 'image',
+    addedAt: '2026-12-10T16:00:00Z',
+    addedBy: ''
+  },
+  {
+    id: 'med_dec_rp_1',
+    title: 'Revue de presse — Le Canard Déchaîné N°409',
+    url: '/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.08__2__3f0b307e.jpeg',
+    type: 'image',
+    addedAt: '2026-12-14T08:00:00Z',
+    addedBy: ''
+  },
+  {
+    id: 'med_dec_rp_2',
+    title: 'Revue de presse — Dernière Heure Monde N°1660',
+    url: '/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.09__1__da883421.jpeg',
+    type: 'image',
+    addedAt: '2026-12-14T07:55:00Z',
+    addedBy: ''
+  },
+  {
+    id: 'med_dec_rp_3',
+    title: 'Revue de presse — Le Nouveau Réveil N°7251',
+    url: '/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.09_707af4d0.jpeg',
+    type: 'image',
+    addedAt: '2026-12-14T07:50:00Z',
+    addedBy: ''
+  },
+  {
+    id: 'med_dec_rp_4',
+    title: 'Revue de presse — Le Quotidien d’Abidjan N°5242',
+    url: '/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.10__1__dc6fa50a.jpeg',
+    type: 'image',
+    addedAt: '2026-12-14T07:45:00Z',
+    addedBy: ''
+  },
+  {
+    id: 'med_dec_rp_5',
+    title: 'Revue de presse — La Voie Originale N°1620',
+    url: '/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.10_1609a09d.jpeg',
+    type: 'image',
+    addedAt: '2026-12-14T07:40:00Z',
+    addedBy: ''
+  },
+  {
+    id: 'med_dec_rp_6',
+    title: 'Revue de presse — Soir Info N°9628',
+    url: '/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.11__1__9dcfa846.jpeg',
+    type: 'image',
+    addedAt: '2026-12-14T07:35:00Z',
+    addedBy: ''
+  },
+  {
+    id: 'med_dec_rp_7',
+    title: 'Revue de presse — Le Sursaut N°2462',
+    url: '/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.11_a4509379.jpeg',
+    type: 'image',
+    addedAt: '2026-12-14T07:30:00Z',
+    addedBy: ''
+  },
+  {
+    id: 'med_dec_rp_8',
+    title: 'Revue de presse — L’Inter N°8530',
+    url: '/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.12_fb2988d8.jpeg',
+    type: 'image',
+    addedAt: '2026-12-14T07:25:00Z',
+    addedBy: ''
   },
   {
     id: 'med_1',

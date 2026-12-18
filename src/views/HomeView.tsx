@@ -89,13 +89,15 @@ export function HomeView({
 
   const getArticlesForCategory = (categoryName: string, slug?: string) => {
     const normalizedSlug = slug ? slug.replace(/[éèê]/g, 'e') : '';
-    return articles.filter(a => {
-      const catSlug = a.category.toLowerCase().replace(/\s+/g, '-').replace(/[éèê]/g, 'e');
-      if (normalizedSlug && catSlug === normalizedSlug) {
-        return true;
-      }
-      return a.category.toLowerCase() === categoryName.toLowerCase();
-    });
+    return articles
+      .filter(a => {
+        const catSlug = a.category.toLowerCase().replace(/\s+/g, '-').replace(/[éèê]/g, 'e');
+        if (normalizedSlug && catSlug === normalizedSlug) {
+          return true;
+        }
+        return a.category.toLowerCase() === categoryName.toLowerCase();
+      })
+      .sort((a, b) => new Date(b.published_at).getTime() - new Date(a.published_at).getTime());
   };
 
   const getRubricColor = (catName: string) => {
@@ -105,13 +107,13 @@ export function HomeView({
     return rub ? rub.color : '#277898';
   };
 
-  const economieArticle = getArticlesForCategory('Économie', 'economie')[0];
-  const societeArticle = getArticlesForCategory('Société', 'societe')[0];
-  const sportArticle = getArticlesForCategory('Sport', 'sport')[0];
+  const flashInfoArticle = getArticlesForCategory('Flash info', 'flash-info')[0];
+  const faitsDiversArticle = getArticlesForCategory('Faits divers', 'faits-divers')[0];
+  const portraitsArticle = getArticlesForCategory('Portraits', 'portraits')[0];
   const threeRubricArticles = [
-    { rubric: 'Économie', slug: 'economie', article: economieArticle, color: getRubricColor('Économie') },
-    { rubric: 'Société', slug: 'societe', article: societeArticle, color: getRubricColor('Société') },
-    { rubric: 'Sport', slug: 'sport', article: sportArticle, color: getRubricColor('Sport') }
+    { rubric: 'Flash info', slug: 'flash-info', article: flashInfoArticle, color: getRubricColor('Flash info') },
+    { rubric: 'Faits divers', slug: 'faits-divers', article: faitsDiversArticle, color: getRubricColor('Faits divers') },
+    { rubric: 'Portraits', slug: 'portraits', article: portraitsArticle, color: getRubricColor('Portraits') }
   ];
 
   const accueilRubrics = categories;
@@ -229,10 +231,14 @@ export function HomeView({
                   {/* Signature & action Voir plus */}
                   <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[#e3e0d6] dark:border-[#232a38] text-xs text-[#575c63] dark:text-slate-400">
                     <div className="flex items-center flex-wrap gap-x-3 gap-y-1">
-                      <span className="font-semibold text-[#111315] dark:text-[#f4f2ed]">
-                        Par {featuredArticle.author}
-                      </span>
-                      <span>·</span>
+                      {featuredArticle.author?.trim() && (
+                        <>
+                          <span className="font-semibold text-[#111315] dark:text-[#f4f2ed]">
+                            Par {featuredArticle.author}
+                          </span>
+                          <span>·</span>
+                        </>
+                      )}
                       <span className="flex items-center gap-1">
                         <Clock className="w-3.5 h-3.5" />
                         {calculateReadingTime(featuredArticle.content)} min de lecture
@@ -326,7 +332,8 @@ export function HomeView({
                                 src={article.image_url}
                                 alt={article.title}
                                 aspectClassName="aspect-[16/10]"
-                                className="border border-[#e3e0d6] dark:border-[#232a38]"
+                                imgClassName="object-contain object-center"
+                                className="border border-[#e3e0d6] dark:border-[#232a38] bg-[#ece8df] dark:bg-[#121722]"
                               />
                             ) : (
                               <div className="aspect-[16/10] bg-[#f3f1ec] dark:bg-[#171d29] flex items-center justify-center border border-[#e3e0d6] dark:border-[#232a38]">
@@ -560,7 +567,8 @@ export function HomeView({
                                   src={lead.image_url}
                                   alt={lead.title}
                                   aspectClassName="aspect-[4/3]"
-                                  className="border border-[#e3e0d6] dark:border-[#232a38]"
+                                  imgClassName="object-contain object-center"
+                                  className="border border-[#e3e0d6] dark:border-[#232a38] bg-[#ece8df] dark:bg-[#121722]"
                                 />
                               ) : (
                                 <div className="aspect-[4/3] bg-[#f3f1ec] dark:bg-[#171d29] flex items-center justify-center border border-[#e3e0d6] dark:border-[#232a38]">
@@ -590,7 +598,7 @@ export function HomeView({
                               </div>
 
                               <div className="pt-2 flex items-center justify-between text-[11px] text-[#6e747c] dark:text-slate-400">
-                                <span className="truncate">{lead.author}</span>
+                                <span className="truncate">{lead.author?.trim() || formatDateFr(lead.published_at)}</span>
                                 <button
                                   type="button"
                                   onClick={(e) => {
@@ -624,7 +632,8 @@ export function HomeView({
                                 src={article.image_url}
                                 alt={article.title}
                                 aspectClassName="aspect-[4/3]"
-                                className="border border-[#e3e0d6] dark:border-[#232a38]"
+                                imgClassName="object-contain object-center"
+                                className="border border-[#e3e0d6] dark:border-[#232a38] bg-[#ece8df] dark:bg-[#121722]"
                               />
                             </div>
                           )}
@@ -643,9 +652,13 @@ export function HomeView({
                               {article.title}
                             </h3>
                             <div className="flex items-center justify-between pt-1 text-[11px]">
-                              <span className="text-[#6e747c] dark:text-slate-400 truncate">
-                                {article.author}
-                              </span>
+                              {article.author?.trim() ? (
+                                <span className="text-[#6e747c] dark:text-slate-400 truncate">
+                                  {article.author}
+                                </span>
+                              ) : (
+                                <span />
+                              )}
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -685,7 +698,8 @@ export function HomeView({
                               src={article.image_url}
                               alt={article.title}
                               aspectClassName="aspect-[16/10]"
-                              className="border border-[#e3e0d6] dark:border-[#232a38]"
+                              imgClassName="object-contain object-center"
+                              className="border border-[#e3e0d6] dark:border-[#232a38] bg-[#ece8df] dark:bg-[#121722]"
                             />
                           ) : (
                             <div className="aspect-[16/10] bg-[#f3f1ec] dark:bg-[#171d29] flex items-center justify-center border border-[#e3e0d6] dark:border-[#232a38]">
@@ -716,7 +730,7 @@ export function HomeView({
                         </div>
 
                         <div className="text-[11px] text-[#6e747c] dark:text-slate-400 flex items-center justify-between gap-2 pt-2.5 border-t border-[#e3e0d6]/70 dark:border-[#232a38]">
-                          <span className="truncate">{article.author}</span>
+                          <span className="truncate">{article.author?.trim() || formatDateFr(article.published_at)}</span>
                           <button
                             type="button"
                             onClick={(e) => {

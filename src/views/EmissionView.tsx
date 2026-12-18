@@ -4,7 +4,7 @@
  */
 
 import React, { useState, useRef, useEffect } from 'react';
-import { Play, Calendar, Eye, Clock, Tv, Maximize2, X, ChevronRight, Sparkles } from 'lucide-react';
+import { Play, Calendar, Eye, Clock, Tv, Maximize2, X, ChevronRight, Sparkles, ExternalLink } from 'lucide-react';
 import { MinimalVideoPlayer } from '../components/MinimalVideoPlayer';
 
 export const stripEmojis = (str: string): string => {
@@ -55,6 +55,32 @@ export const RUBRICS_EMISSIONS: RubricConfig[] = [
     badgeClass: 'bg-[#0047FF]',
     description: "Les grandes figures politiques, économiques et intellectuelles de Côte d'Ivoire s'expriment en exclusivité pour éclairer les enjeux nationaux et internationaux.",
     videos: [
+      {
+        id: 'gf-dec-1',
+        show: 'Le Grand Moment',
+        rubricKey: 'grand-format',
+        title: "LE GRAND MOMENT : INTERVIEW EXCLUSIVE — ABDON BAYETO",
+        duration: "Mer. 16 déc. · 18h",
+        guest: "Abdon Bayeto — Vice-président chargé de l'encadrement et de la formation politique des représentations PPA-CI à l'extérieur",
+        date: "Mercredi 16 Décembre 2026 · 18h",
+        views: 18400,
+        videoId: "",
+        description: "Interview exclusive d'Abdon Bayeto, Vice-président chargé de l'encadrement et de la formation politique des représentations PPA-CI à l'extérieur. À retrouver sur la chaîne YouTube Résiste.",
+        thumbnail: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.07_6d17e96b.jpeg"
+      },
+      {
+        id: 'gf-dec-2',
+        show: 'Le Grand Moment',
+        rubricKey: 'grand-format',
+        title: "LE GRAND MOMENT : INTERVIEW EXCLUSIVE — DR OUSMANE CHÉRIF",
+        duration: "Mer. 9 déc. · 18h",
+        guest: "Dr Ousmane Chérif",
+        date: "Mercredi 9 Décembre 2026 · 18h",
+        views: 15900,
+        videoId: "",
+        description: "Interview exclusive du Dr Ousmane Chérif dans Le Grand Moment. À retrouver sur la chaîne YouTube Résiste.",
+        thumbnail: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.22_31c72ad7.jpeg"
+      },
       {
         id: 'gf-1',
         show: 'Le Grand Moment',
@@ -241,6 +267,19 @@ export const RUBRICS_EMISSIONS: RubricConfig[] = [
     badgeClass: 'bg-[#277898]',
     description: "Des témoignages exclusifs d'hommes et de femmes aux destins hors du commun, marqués par l'histoire contemporaine, les épreuves et l'espérance.",
     videos: [
+      {
+        id: 'tv-dec-1',
+        show: 'Tranches de vie',
+        rubricKey: 'tranche-de-vie',
+        title: "TRANCHES DE VIE : INTERVIEW EXCLUSIVE — MME JENNIFER BOLOU",
+        duration: "Ven. 18 déc. · 12h",
+        guest: "Mme Jennifer Bolou, femme politique",
+        date: "Vendredi 18 Décembre 2026 · 12h",
+        views: 17200,
+        videoId: "",
+        description: "Interview exclusive de Mme Jennifer Bolou, femme politique, dans Tranches de vie. À retrouver sur la chaîne YouTube Résiste.",
+        thumbnail: "/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.18_4cd60546.jpeg"
+      },
       {
         id: 'tv-1',
         show: 'Tranches de vie',
@@ -524,14 +563,33 @@ export function EmissionView({ initialCategory }: EmissionViewProps) {
           </div>
 
           {/* Fullscreen Player Container */}
-          <div className="flex-1 w-full flex items-center justify-center p-0 sm:p-4 bg-black">
-            <iframe
-              src={`https://www.youtube.com/embed/${fullscreenEpisode.videoId}?autoplay=1&controls=1&modestbranding=1&rel=0&showinfo=0&iv_load_policy=3&playsinline=1&fs=1&enablejsapi=1`}
-              title={fullscreenEpisode.title}
-              className="w-full h-full max-h-[92vh] aspect-video border-0 shadow-2xl"
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
-              allowFullScreen
-            />
+          <div className="flex-1 w-full flex flex-col items-center justify-center p-2 sm:p-6 bg-black gap-4">
+            {fullscreenEpisode.videoId ? (
+              <iframe
+                src={`https://www.youtube.com/embed/${fullscreenEpisode.videoId}?autoplay=1&controls=1&modestbranding=1&rel=0&showinfo=0&iv_load_policy=3&playsinline=1&fs=1&enablejsapi=1`}
+                title={fullscreenEpisode.title}
+                className="w-full h-full max-h-[92vh] aspect-video border-0 shadow-2xl"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+                allowFullScreen
+              />
+            ) : (
+              <>
+                <img
+                  src={fullscreenEpisode.thumbnail}
+                  alt={stripEmojis(fullscreenEpisode.title)}
+                  className="max-w-full max-h-[78vh] object-contain shadow-2xl border border-white/15"
+                />
+                <a
+                  href="https://www.youtube.com/@resistemedia"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-sm bg-red-600 hover:bg-red-700 text-white text-xs font-bold uppercase tracking-wider transition-colors"
+                >
+                  <span>À retrouver sur la chaîne YouTube Résiste</span>
+                  <ExternalLink className="w-4 h-4" />
+                </a>
+              </>
+            )}
           </div>
         </div>
       )}
@@ -676,6 +734,7 @@ export function EmissionView({ initialCategory }: EmissionViewProps) {
               videoId={currentEpisode.videoId}
               title={stripEmojis(currentEpisode.title)}
               customThumbnail={currentEpisode.thumbnail}
+              externalUrl="https://www.youtube.com/@resistemedia"
               badge={currentEpisode.show}
               onFullscreen={() => setFullscreenEpisode(currentEpisode)}
             />
@@ -817,18 +876,28 @@ export function EmissionView({ initialCategory }: EmissionViewProps) {
                           <img
                             src={video.thumbnail}
                             alt={cleanVideoTitle}
-                            className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                            className={`w-full h-full ${
+                              video.videoId ? 'object-cover' : 'object-contain bg-[#111620]'
+                            } transition-transform duration-500 group-hover:scale-105`}
                             loading="lazy"
                             onError={(e) => {
-                              (e.target as HTMLImageElement).src = `https://img.youtube.com/vi/${video.videoId}/hqdefault.jpg`;
+                              if (video.videoId) {
+                                (e.target as HTMLImageElement).src = `https://img.youtube.com/vi/${video.videoId}/hqdefault.jpg`;
+                              }
                             }}
                           />
 
-                          <div className="absolute inset-0 bg-black/25 group-hover:bg-black/10 transition-colors flex items-center justify-center">
-                            <div className="w-11 h-11 rounded-full bg-red-600/90 text-white flex items-center justify-center shadow-xl group-hover:bg-red-600 group-hover:scale-110 transition-all duration-300">
-                              <Play className="w-5 h-5 fill-white ml-0.5" />
+                          {video.videoId ? (
+                            <div className="absolute inset-0 bg-black/25 group-hover:bg-black/10 transition-colors flex items-center justify-center">
+                              <div className="w-11 h-11 rounded-full bg-red-600/90 text-white flex items-center justify-center shadow-xl group-hover:bg-red-600 group-hover:scale-110 transition-all duration-300">
+                                <Play className="w-5 h-5 fill-white ml-0.5" />
+                              </div>
                             </div>
-                          </div>
+                          ) : (
+                            <span className="absolute top-2 right-2 bg-red-600/95 text-white text-[10px] font-bold uppercase tracking-wider px-2 py-0.5">
+                              YouTube Résiste
+                            </span>
+                          )}
 
                           <span className="hidden lg:inline-block absolute bottom-2 right-2 bg-black/85 text-white text-[11px] font-mono px-2 py-0.5">
                             {video.duration}
@@ -836,7 +905,7 @@ export function EmissionView({ initialCategory }: EmissionViewProps) {
 
                           {isCurrent && (
                             <span className="absolute top-2 left-2 bg-red-600 text-white text-[10px] font-bold uppercase px-2 py-0.5">
-                              En lecture
+                              En vedette
                             </span>
                           )}
                         </div>
@@ -890,7 +959,7 @@ export function EmissionView({ initialCategory }: EmissionViewProps) {
                           </button>
 
                           <span className="font-bold text-[#277898] dark:text-[#53b4d8] group-hover:underline inline-flex items-center gap-1 text-xs">
-                            Regarder
+                            {video.videoId ? 'Regarder' : 'Voir l’affiche'}
                             <ChevronRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
                           </span>
                         </div>

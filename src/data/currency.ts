@@ -11,13 +11,16 @@ export const EUR_TO_FCFA_RATE = 655.957;
 export const EURO_PROVIDERS: PaymentProviderName[] = [
   'PayPal',
   'Apple Pay',
-  'Carte bancaire'
+  'Carte bancaire',
+  'Stripe'
 ];
 
 export const MOBILE_MONEY_PROVIDERS: PaymentProviderName[] = [
   'Wave',
   'Orange Money',
-  'MTN Mobile Money'
+  'MTN Mobile Money',
+  'Moov Money',
+  'SasPay'
 ];
 
 export function isEuroProvider(provider: string): boolean {

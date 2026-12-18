@@ -245,6 +245,7 @@ export function WeekendView({ initialCategory }: WeekendViewProps) {
   const [selectedRubricKey, setSelectedRubricKey] = useState<string>(initialCategory || 'all');
   const [currentEpisode, setCurrentEpisode] = useState<WeekendVideo>(RUBRICS_WEEKEND[0].videos[0]);
   const [fullscreenEpisode, setFullscreenEpisode] = useState<WeekendVideo | null>(null);
+  const [showCoverZoom, setShowCoverZoom] = useState(false);
   const theaterRef = useRef<HTMLDivElement>(null);
 
   // Synchronize when initialCategory changes
@@ -263,17 +264,18 @@ export function WeekendView({ initialCategory }: WeekendViewProps) {
   // ESC key handler for fullscreen modal
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && fullscreenEpisode) {
-        setFullscreenEpisode(null);
+      if (e.key === 'Escape') {
+        if (fullscreenEpisode) setFullscreenEpisode(null);
+        if (showCoverZoom) setShowCoverZoom(false);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [fullscreenEpisode]);
+  }, [fullscreenEpisode, showCoverZoom]);
 
   // Lock body scroll when fullscreen is active
   useEffect(() => {
-    if (fullscreenEpisode) {
+    if (fullscreenEpisode || showCoverZoom) {
       document.body.style.overflow = 'hidden';
     } else {
       document.body.style.overflow = '';
@@ -281,7 +283,7 @@ export function WeekendView({ initialCategory }: WeekendViewProps) {
     return () => {
       document.body.style.overflow = '';
     };
-  }, [fullscreenEpisode]);
+  }, [fullscreenEpisode, showCoverZoom]);
 
   const handleSelectVideo = (video: WeekendVideo) => {
     setCurrentEpisode(video);
@@ -352,6 +354,40 @@ export function WeekendView({ initialCategory }: WeekendViewProps) {
               className="w-full h-full max-h-[92vh] aspect-video border-0 shadow-2xl"
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
               allowFullScreen
+            />
+          </div>
+        </div>
+      )}
+
+      {showCoverZoom && (
+        <div
+          className="fixed inset-0 z-50 bg-black/95 flex flex-col justify-between items-center select-none"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Une Le Temps Week-end N°24"
+          onClick={() => setShowCoverZoom(false)}
+        >
+          <div
+            className="w-full flex items-center justify-between px-4 sm:px-6 py-3 bg-black border-b border-white/10"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-xs sm:text-sm font-bold text-white truncate">
+              Le Temps Week-end N° 24 — Samedi 12 au vendredi 18 décembre 2026
+            </h3>
+            <button
+              type="button"
+              onClick={() => setShowCoverZoom(false)}
+              className="px-3 py-1.5 rounded-sm bg-red-600 hover:bg-red-700 text-white font-bold text-xs uppercase tracking-wider flex items-center gap-1.5 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+              <span>Fermer</span>
+            </button>
+          </div>
+          <div className="flex-1 w-full flex items-center justify-center p-4" onClick={(e) => e.stopPropagation()}>
+            <img
+              src="/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.17__1__7766deb7.jpeg"
+              alt="Le Temps Week-end N° 24 — Samedi 12 au vendredi 18 décembre 2026"
+              className="max-w-full max-h-[86vh] object-contain shadow-2xl border border-white/15"
             />
           </div>
         </div>
@@ -453,7 +489,59 @@ export function WeekendView({ initialCategory }: WeekendViewProps) {
 
       {/* Main Container */}
       <div className="max-w-7xl mx-auto px-2 sm:px-6 space-y-10 sm:space-y-16">
-        
+        {/* ======================================================== */}
+        {/* À LA UNE DU WEEK-END — ÉDITION N° 24                     */}
+        {/* ======================================================== */}
+        <section className="bg-white dark:bg-[#121722] border border-[#e3e0d6] dark:border-[#232a38] border-t-4 border-t-[#800020] p-5 sm:p-8 grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-10 items-center">
+          <div className="lg:col-span-5 flex justify-center">
+            <div
+              onClick={() => setShowCoverZoom(true)}
+              className="relative max-w-sm w-full aspect-[3/4] bg-[#ece8df] dark:bg-[#171d29] border border-[#e3e0d6] dark:border-[#232a38] overflow-hidden shadow-xl cursor-pointer group"
+            >
+              <img
+                src="/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.17__1__7766deb7.jpeg"
+                alt="Le Temps Week-end N° 24 — Samedi 12 au vendredi 18 décembre 2026"
+                className="w-full h-full object-contain group-hover:scale-[1.02] transition-transform duration-300"
+              />
+            </div>
+          </div>
+
+          <div className="lg:col-span-7 space-y-4">
+            <div className="flex flex-wrap items-center gap-2.5 text-[11px]">
+              <span className="font-bold uppercase tracking-[0.18em] text-[#800020] dark:text-rose-400">
+                À la Une · Édition Week-end N° 24
+              </span>
+              <span className="text-[#c8c3b8] dark:text-slate-600">·</span>
+              <span className="text-[#575c63] dark:text-slate-400">
+                Samedi 12 au vendredi 18 décembre 2026 · 300 FCFA
+              </span>
+            </div>
+
+            <h2 className="font-serif text-2xl sm:text-4xl font-bold text-[#111315] dark:text-[#f4f2ed] leading-tight">
+              PPEF / Projet immobilier : Un policier poursuivi pour le détournement de plus d’un milliard de francs CFA
+            </h2>
+
+            <p className="text-sm sm:text-base font-semibold text-[#800020] dark:text-rose-300">
+              Des magistrats dans le désarroi total
+            </p>
+
+            <ul className="space-y-2 text-xs sm:text-sm text-[#4b5159] dark:text-slate-300 border-y border-[#e3e0d6] dark:border-[#232a38] py-4">
+              <li>• <strong>Un jeune retrouvé pendu dans un hôtel à Marcory</strong></li>
+              <li>• <strong>Des jeunes de Yopougon se mobilisent contre l’emprisonnement de leurs proches</strong></li>
+              <li>• <strong>Concerts de Noël : le moment d’exaltation de la foi</strong></li>
+            </ul>
+
+            <button
+              type="button"
+              onClick={() => setShowCoverZoom(true)}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-sm bg-[#800020] hover:bg-[#111315] text-white text-xs font-bold uppercase tracking-[0.14em] transition-colors cursor-pointer"
+            >
+              <Maximize2 className="w-3.5 h-3.5" />
+              <span>Consulter la Une en grand format</span>
+            </button>
+          </div>
+        </section>
+
         {/* ======================================================== */}
         {/* LECTEUR PRINCIPAL EN VEDETTE (THEATER)                    */}
         {/* ======================================================== */}

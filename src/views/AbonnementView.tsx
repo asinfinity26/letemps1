@@ -24,8 +24,14 @@ import {
   isEuroProvider,
   formatAmountWithCurrency
 } from '../data/store';
-import { PaymentProviderName, Transaction } from '../data/types';
+import { PaymentGatewayKey, PaymentProviderName, Transaction } from '../data/types';
 import { EditorialReveal } from '../components/EditorialMotion';
+
+export function getGatewayForProviderId(providerId: string): PaymentGatewayKey {
+  if (providerId === 'paypal') return 'paypal';
+  if (providerId === 'card' || providerId === 'applepay') return 'stripe';
+  return 'saspay';
+}
 
 export interface PaymentProvider {
   id: string;
@@ -66,17 +72,27 @@ export const PAYMENT_PROVIDERS: PaymentProvider[] = [
     logo: '/assets/aistudio/mtn_4a1feb9b.jpg',
     category: 'mobile_money',
     currency: 'FCFA',
-    tagline: 'MoMo Pay rapide et sécurisé',
-    instruction: 'Validez la demande de débit MoMo sur votre smartphone ou composez le *133# (FCFA).',
+    tagline: 'MoMo Pay rapide via SasPay',
+    instruction: 'Validez la demande de débit MoMo sur votre smartphone ou sur le guichet sécurisé SasPay (FCFA).',
     accentColor: '#FFCC00'
+  },
+  {
+    id: 'moov',
+    name: 'Moov Money',
+    category: 'mobile_money',
+    currency: 'FCFA',
+    tagline: 'Flooz Côte d’Ivoire via SasPay',
+    instruction: 'Validez le règlement Moov Money (Flooz) en FCFA via le guichet sécurisé SasPay.',
+    accentColor: '#0066B3',
+    shortLabel: 'MOOV'
   },
   {
     id: 'paypal',
     name: 'PayPal',
     category: 'euro',
     currency: 'EUR',
-    tagline: 'Intégrateur international · Paiement en Euros (€)',
-    instruction: 'Règlement virtuel via votre compte PayPal. Le montant en FCFA est converti automatiquement en Euros (1 € = 655,957 FCFA).',
+    tagline: 'Diaspora & International · Paiement en Euros (€)',
+    instruction: 'Règlement sécurisé via votre compte PayPal. Le montant en FCFA est converti automatiquement en Euros (1 € = 655,957 FCFA).',
     accentColor: '#003087',
     shortLabel: 'PP'
   },
@@ -85,8 +101,8 @@ export const PAYMENT_PROVIDERS: PaymentProvider[] = [
     name: 'Apple Pay',
     category: 'euro',
     currency: 'EUR',
-    tagline: 'Validation express Face ID / Touch ID · Euros (€)',
-    instruction: 'Validation simulée via Apple Pay en Euros (€) sans saisie de coordonnées bancaires.',
+    tagline: 'Via Stripe Checkout · Face ID / Touch ID (€)',
+    instruction: 'Paiement express en Euros (€) via Apple Pay sur la page sécurisée Stripe Checkout.',
     accentColor: '#111315',
     shortLabel: 'Pay'
   },
@@ -95,8 +111,8 @@ export const PAYMENT_PROVIDERS: PaymentProvider[] = [
     name: 'Carte bancaire',
     category: 'euro',
     currency: 'EUR',
-    tagline: 'Visa, Mastercard & CB internationale · Euros (€)',
-    instruction: 'Paiement simulé par carte bancaire internationale (Visa / Mastercard) facturé en Euros (€).',
+    tagline: 'Visa & Mastercard via Stripe · Euros (€)',
+    instruction: 'Paiement par carte bancaire internationale (Visa / Mastercard) facturé en Euros (€) via Stripe Checkout.',
     accentColor: '#1e40af',
     shortLabel: 'CB'
   }
@@ -118,6 +134,18 @@ export function ProviderBadge({
         className={`${boxSize} bg-white rounded-sm p-0.5 border border-[#e3e0d6] shrink-0 flex items-center justify-center overflow-hidden`}
       >
         <img src={provider.logo} alt={provider.name} className="w-full h-full object-contain" />
+      </div>
+    );
+  }
+
+  if (provider.id === 'moov') {
+    return (
+      <div
+        className={`${boxSize} rounded-sm bg-[#0066B3] text-white shrink-0 flex items-center justify-center font-sans font-extrabold tracking-tight ${
+          size === 'sm' ? 'text-[7px]' : 'text-[9px]'
+        }`}
+      >
+        MOOV
       </div>
     );
   }
@@ -160,7 +188,13 @@ interface AbonnementViewProps {
 }
 
 export function AbonnementView({ onNavigate }: AbonnementViewProps) {
-  const { offers, currentUser, processSimulatedPayment } = useNewsStore();
+  const {
+    offers,
+    currentUser,
+    paymentConfig,
+    initiateGatewayPayment,
+    processSimulatedPayment
+  } = useNewsStore();
   const visibleOffers = offers.filter(o => o.active);
 
   const [selectedPlan, setSelectedPlan] = useState<string>(
@@ -190,6 +224,10 @@ export function AbonnementView({ onNavigate }: AbonnementViewProps) {
   const currentProvider =
     PAYMENT_PROVIDERS.find(p => p.id === selectedProvider) || PAYMENT_PROVIDERS[0];
 
+  const selectedGatewayKey = getGatewayForProviderId(currentProvider.id);
+  const selectedGatewayStatus = paymentConfig.gateways[selectedGatewayKey];
+  const isRealGateway = selectedGatewayStatus.mode !== 'simulation';
+
   const isEuroSelected = isEuroProvider(currentProvider.name);
   const eurAmount = currentPlan ? fcfaToEur(currentPlan.priceAmount) : 0;
   const formattedSelectedPrice = currentPlan
@@ -216,6 +254,28 @@ export function AbonnementView({ onNavigate }: AbonnementViewProps) {
 
     setErrorMsg(null);
     setIsProcessing(true);
+
+    if (isRealGateway) {
+      const launch = await initiateGatewayPayment({
+        mode: 'subscription',
+        offerId: currentPlan.id,
+        provider: currentProvider.name,
+        payerName: payerName.trim(),
+        payerPhone: payerPhone.trim(),
+        payerEmail: payerEmail.trim() || undefined
+      });
+
+      if (launch.ok && launch.checkoutUrl) {
+        window.location.assign(launch.checkoutUrl);
+        return;
+      }
+
+      if (!launch.requiresSimulation) {
+        setIsProcessing(false);
+        setErrorMsg(launch.error || 'Impossible de lancer la page de paiement.');
+        return;
+      }
+    }
 
     const result = await processSimulatedPayment({
       offerId: currentPlan.id,
@@ -397,10 +457,10 @@ export function AbonnementView({ onNavigate }: AbonnementViewProps) {
             <div className="p-6 sm:p-8 bg-[#f3f1ec] dark:bg-[#121722] border border-[#e3e0d6] dark:border-[#232a38] space-y-6">
               <div className="text-center space-y-1">
                 <h3 className="text-xs font-bold uppercase tracking-[0.2em] text-[#111315] dark:text-white">
-                  Moyens de paiement acceptés — Mobile Money (FCFA) & International (Euros €)
+                  Moyens de paiement acceptés — SasPay Mobile Money (FCFA) & Stripe / PayPal (Euros €)
                 </h3>
                 <p className="text-xs text-[#6e747c] dark:text-slate-400">
-                  Conversion automatique en Euros pour PayPal, Apple Pay et Carte bancaire (1 € = 655,957 FCFA)
+                  Wave, Orange Money, MTN & Moov Money en FCFA via SasPay · Carte bancaire, Apple Pay (Stripe) & PayPal en Euros (1 € = 655,957 FCFA)
                 </p>
               </div>
 
@@ -460,12 +520,21 @@ export function AbonnementView({ onNavigate }: AbonnementViewProps) {
           )}
 
           <div className="space-y-4">
-            {/* Groupe 1 : Mobile Money (FCFA) */}
+            {/* Groupe 1 : Mobile Money Côte d'Ivoire via SasPay (FCFA) */}
             <div className="space-y-2">
-              <label className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#575c63] dark:text-slate-300 block">
-                Mobile Money (Côte d’Ivoire & UEMOA — FCFA)
-              </label>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <label className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#575c63] dark:text-slate-300 block">
+                  Mobile Money Côte d’Ivoire (FCFA via SasPay)
+                </label>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#277898] dark:text-[#53b4d8]">
+                  {paymentConfig.gateways.saspay.mode === 'live'
+                    ? 'SasPay · Direct'
+                    : paymentConfig.gateways.saspay.mode === 'sandbox'
+                    ? 'SasPay · Sandbox'
+                    : 'Simulation'}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {mobileProviders.map(prov => (
                   <button
                     type="button"
@@ -482,19 +551,26 @@ export function AbonnementView({ onNavigate }: AbonnementViewProps) {
                       <span className="text-xs font-bold text-[#111315] dark:text-white block truncate">
                         {prov.name}
                       </span>
-                      <span className="text-[10px] text-[#6e747c] block truncate">FCFA</span>
+                      <span className="text-[10px] text-[#6e747c] block truncate">FCFA · SasPay</span>
                     </div>
                   </button>
                 ))}
               </div>
             </div>
 
-            {/* Groupe 2 : Intégrateur International (Euros €) */}
+            {/* Groupe 2 : Paiement International en Euros (€) — Stripe & PayPal */}
             <div className="space-y-2">
-              <label className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#575c63] dark:text-slate-300 flex items-center gap-1.5">
-                <Globe className="w-3.5 h-3.5 text-[#277898]" />
-                <span>Paiement International en Euros (€) — Conversion automatique</span>
-              </label>
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <label className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#575c63] dark:text-slate-300 flex items-center gap-1.5">
+                  <Globe className="w-3.5 h-3.5 text-[#277898]" />
+                  <span>Paiement International en Euros (€) — Stripe & PayPal</span>
+                </label>
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#277898] dark:text-[#53b4d8]">
+                  {paymentConfig.gateways.stripe.configured || paymentConfig.gateways.paypal.configured
+                    ? 'Passerelle active'
+                    : 'Simulation'}
+                </span>
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 {euroProviders.map(prov => (
                   <button
@@ -521,13 +597,30 @@ export function AbonnementView({ onNavigate }: AbonnementViewProps) {
               </div>
             </div>
 
-            <div className="p-3 bg-[#f3f1ec] dark:bg-[#171d29] border border-[#e3e0d6] dark:border-[#232a38] text-xs text-[#4b5159] dark:text-slate-300 flex items-start gap-2">
-              {isEuroSelected ? (
-                <Globe className="w-4 h-4 text-[#277898] dark:text-[#53b4d8] shrink-0 mt-0.5" />
-              ) : (
-                <Smartphone className="w-4 h-4 text-[#277898] dark:text-[#53b4d8] shrink-0 mt-0.5" />
-              )}
-              <span>{currentProvider.instruction}</span>
+            <div className="p-3 bg-[#f3f1ec] dark:bg-[#171d29] border border-[#e3e0d6] dark:border-[#232a38] text-xs text-[#4b5159] dark:text-slate-300 flex items-start justify-between gap-3">
+              <div className="flex items-start gap-2">
+                {isEuroSelected ? (
+                  <Globe className="w-4 h-4 text-[#277898] dark:text-[#53b4d8] shrink-0 mt-0.5" />
+                ) : (
+                  <Smartphone className="w-4 h-4 text-[#277898] dark:text-[#53b4d8] shrink-0 mt-0.5" />
+                )}
+                <span>{currentProvider.instruction}</span>
+              </div>
+              <span
+                className={`shrink-0 px-2 py-0.5 rounded-sm text-[10px] font-bold uppercase tracking-wider border ${
+                  selectedGatewayStatus.mode === 'live'
+                    ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                    : selectedGatewayStatus.mode === 'sandbox'
+                    ? 'bg-amber-50 dark:bg-amber-950/60 border-amber-500/40 text-amber-800 dark:text-amber-300'
+                    : 'bg-white dark:bg-[#121722] border-[#e3e0d6] dark:border-[#232a38] text-[#6e747c] dark:text-slate-400'
+                }`}
+              >
+                {selectedGatewayStatus.mode === 'live'
+                  ? 'Mode Réel'
+                  : selectedGatewayStatus.mode === 'sandbox'
+                  ? 'Mode Sandbox'
+                  : 'Mode Simulation'}
+              </span>
             </div>
           </div>
 
@@ -575,7 +668,7 @@ export function AbonnementView({ onNavigate }: AbonnementViewProps) {
               />
             </div>
 
-            {currentProvider.id === 'card' && (
+            {currentProvider.id === 'card' && !isRealGateway && (
               <div className="p-3 bg-[#f3f1ec] dark:bg-[#171d29] border border-[#e3e0d6] dark:border-[#232a38] grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="text-[11px] font-semibold text-[#4b5159] dark:text-slate-300 block mb-1">
@@ -601,50 +694,56 @@ export function AbonnementView({ onNavigate }: AbonnementViewProps) {
               </div>
             )}
 
-            <div className="p-3.5 bg-[#f3f1ec] dark:bg-[#171d29] border border-[#e3e0d6] dark:border-[#232a38] space-y-2">
-              <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#9e7b3b] dark:text-[#d4af6a] block">
-                Paramètre de simulation du paiement
-              </span>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                <label
-                  className={`flex items-center gap-2 p-2.5 border cursor-pointer ${
-                    simulateOutcome === 'success'
-                      ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-500 text-emerald-900 dark:text-emerald-200 font-semibold'
-                      : 'bg-white dark:bg-[#121722] border-[#e3e0d6] dark:border-[#232a38] text-[#4b5159] dark:text-slate-300'
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="simOutcome"
-                    checked={simulateOutcome === 'success'}
-                    onChange={() => setSimulateOutcome('success')}
-                    className="accent-emerald-600"
-                  />
-                  <span>Simuler un succès</span>
-                </label>
+            {!isRealGateway && (
+              <div className="p-3.5 bg-[#f3f1ec] dark:bg-[#171d29] border border-[#e3e0d6] dark:border-[#232a38] space-y-2">
+                <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#9e7b3b] dark:text-[#d4af6a] block">
+                  Paramètre de simulation (en attente des clés API {selectedGatewayStatus.label})
+                </span>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                  <label
+                    className={`flex items-center gap-2 p-2.5 border cursor-pointer ${
+                      simulateOutcome === 'success'
+                        ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-500 text-emerald-900 dark:text-emerald-200 font-semibold'
+                        : 'bg-white dark:bg-[#121722] border-[#e3e0d6] dark:border-[#232a38] text-[#4b5159] dark:text-slate-300'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="simOutcome"
+                      checked={simulateOutcome === 'success'}
+                      onChange={() => setSimulateOutcome('success')}
+                      className="accent-emerald-600"
+                    />
+                    <span>Simuler un succès</span>
+                  </label>
 
-                <label
-                  className={`flex items-center gap-2 p-2.5 border cursor-pointer ${
-                    simulateOutcome === 'failure'
-                      ? 'bg-red-50 dark:bg-red-950/60 border-red-500 text-red-900 dark:text-red-200 font-semibold'
-                      : 'bg-white dark:bg-[#121722] border-[#e3e0d6] dark:border-[#232a38] text-[#4b5159] dark:text-slate-300'
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="simOutcome"
-                    checked={simulateOutcome === 'failure'}
-                    onChange={() => setSimulateOutcome('failure')}
-                    className="accent-red-600"
-                  />
-                  <span>Simuler un échec</span>
-                </label>
+                  <label
+                    className={`flex items-center gap-2 p-2.5 border cursor-pointer ${
+                      simulateOutcome === 'failure'
+                        ? 'bg-red-50 dark:bg-red-950/60 border-red-500 text-red-900 dark:text-red-200 font-semibold'
+                        : 'bg-white dark:bg-[#121722] border-[#e3e0d6] dark:border-[#232a38] text-[#4b5159] dark:text-slate-300'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="simOutcome"
+                      checked={simulateOutcome === 'failure'}
+                      onChange={() => setSimulateOutcome('failure')}
+                      className="accent-red-600"
+                    />
+                    <span>Simuler un échec</span>
+                  </label>
+                </div>
               </div>
-            </div>
+            )}
 
             <div className="p-3 bg-[#f3f1ec] dark:bg-[#171d29] text-xs text-[#575c63] dark:text-slate-300 flex items-center gap-2">
               <Lock className="w-4 h-4 text-emerald-600 shrink-0" />
-              <span>Paiement virtuel sécurisé · Enregistré en base de données sans débit bancaire réel.</span>
+              <span>
+                {isRealGateway
+                  ? `Redirection sécurisée vers ${selectedGatewayStatus.label} (${selectedGatewayStatus.mode === 'sandbox' ? 'mode test Sandbox' : 'paiement réel chiffré'}).`
+                  : 'Mode simulation actif tant que les clés API du prestataire ne sont pas configurées sur Netlify.'}
+              </span>
             </div>
 
             <button

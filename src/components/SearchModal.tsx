@@ -143,7 +143,7 @@ export function SearchModal({ isOpen, onClose, articles, onSelectArticle }: Sear
                   <img
                     src={article.image_url}
                     alt={article.title}
-                    className="w-20 h-16 object-cover flex-shrink-0 border border-[#e3e0d6] dark:border-[#232a38]"
+                    className="w-20 h-16 object-contain bg-[#ece8df] dark:bg-[#171d29] flex-shrink-0 border border-[#e3e0d6] dark:border-[#232a38]"
                   />
                 )}
                 <div className="flex-1 min-w-0">

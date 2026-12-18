@@ -28,11 +28,28 @@ import type {
   ContactMessageStatus,
   Journalist,
   MediaItem,
+  PaymentGatewayMode,
   SubscriptionOffer,
   TeamActivity,
   Transaction,
-  UserAccount
+  UserAccount,
+  UserRole
 } from '../data/types';
+
+export const OWNER_ADMIN_EMAIL = 'armelemmanuelabbeassamoi@gmail.com';
+
+function normalizeStaffRole(rawRole: unknown): Exclude<UserRole, 'visiteur'> {
+  if (rawRole === 'administrateur') return 'administrateur';
+  if (rawRole === 'redacteur') return 'redacteur';
+  return 'lecteur';
+}
+
+function normalizePaymentMode(raw: unknown): PaymentGatewayMode | undefined {
+  if (raw === 'live' || raw === 'sandbox' || raw === 'simulation') {
+    return raw;
+  }
+  return undefined;
+}
 
 function clampString(value: string | undefined, max: number): string {
   return String(value ?? '').trim().slice(0, max);
@@ -72,7 +89,7 @@ function buildArticlePayload(article: Article): Record<string, unknown> {
     title: title.length >= 3 ? title : `${title || 'Article'} Le Temps`,
     excerpt: clampString(article.excerpt || title || 'Article Le Temps', 1000) || 'Article Le Temps',
     category: clampString(article.category || 'Actualité', 80) || 'Actualité',
-    author: clampString(article.author || 'Rédaction Le Temps', 120) || 'Rédaction Le Temps',
+    author: clampString(article.author ?? '', 120),
     image_url: clampString(article.image_url || '', 1000),
     is_premium: Boolean(article.is_premium),
     status: article.status || 'published',
@@ -127,7 +144,7 @@ function buildMediaPayload(media: MediaItem): Record<string, unknown> {
     url: clampString(media.url || '', 1000),
     type: media.type === 'video' ? 'video' : 'image',
     addedAt: clampString(media.addedAt || new Date().toISOString(), 64),
-    addedBy: clampString(media.addedBy || 'Rédaction', 120) || 'Rédaction'
+    addedBy: clampString(media.addedBy ?? '', 120)
   };
 }
 
@@ -216,6 +233,134 @@ export async function fetchPublicCatalogFromFirestore(): Promise<{
   return { articles, categories, media, offers, comments };
 }
 
+/**
+ * Resolves the authoritative RBAC role for the currently signed-in verified user
+ * by checking the bootstrapped owner email, /admins/{uid}, and /editors/{uid}.
+ */
+export async function resolveUserRoleFromFirestore(
+  uid: string,
+  email: string | null | undefined,
+  emailVerified: boolean
+): Promise<Exclude<UserRole, 'visiteur'>> {
+  const normalizedEmail = (email || '').trim().toLowerCase();
+  if (emailVerified && normalizedEmail === OWNER_ADMIN_EMAIL) {
+    return 'administrateur';
+  }
+  if (!emailVerified || !uid) {
+    return 'lecteur';
+  }
+
+  const cleanUid = sanitizeId(uid);
+  try {
+    const [adminSnap, editorSnap] = await Promise.all([
+      getDoc(doc(db, 'admins', cleanUid)).catch(() => null),
+      getDoc(doc(db, 'editors', cleanUid)).catch(() => null)
+    ]);
+    if (adminSnap && adminSnap.exists()) {
+      return 'administrateur';
+    }
+    if (editorSnap && editorSnap.exists()) {
+      return 'redacteur';
+    }
+  } catch {
+    // Fallback to lecteur if offline or unauthenticated
+  }
+  return 'lecteur';
+}
+
+/**
+ * Loads editorial collections accessible to a Rédacteur (articles, categories, media, comments).
+ * Never queries Admin-only PII collections (users, transactions, contact_messages, journalists).
+ */
+export async function fetchEditorialWorkspaceFromFirestore(): Promise<{
+  articles: Article[];
+  categories: CategoryItem[];
+  media: MediaItem[];
+  comments: CommentItem[];
+} | null> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.emailVerified) return null;
+
+  const [articles, categories, media, comments] = await Promise.all([
+    safeList<Article>('articles', query(collection(db, 'articles'), limit(50))),
+    safeList<CategoryItem>('categories', query(collection(db, 'categories'), limit(50))),
+    safeList<MediaItem>('media_items', query(collection(db, 'media_items'), limit(50))),
+    safeList<CommentItem>('comments', query(collection(db, 'comments'), limit(50)))
+  ]);
+
+  return { articles, categories, media, comments };
+}
+
+/**
+ * Atomically promotes or demotes a verified user's role across /users/{uid}, /admins/{uid}, and /editors/{uid}.
+ * Admin-only operation enforced by Firestore security rules.
+ */
+export async function setUserRoleInFirestore(
+  targetUser: { uid: string; email: string },
+  nextRole: Exclude<UserRole, 'visiteur'>
+): Promise<{ ok: boolean; error?: string }> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.emailVerified) {
+    return { ok: false, error: 'Authentification administrateur vérifiée requise.' };
+  }
+
+  const normalizedTargetEmail = targetUser.email.trim().toLowerCase();
+  if (normalizedTargetEmail === OWNER_ADMIN_EMAIL && nextRole !== 'administrateur') {
+    return {
+      ok: false,
+      error: 'Le compte administrateur principal ne peut pas être rétrogradé.'
+    };
+  }
+
+  const cleanUid = sanitizeId(targetUser.uid);
+  const userRef = doc(db, 'users', cleanUid);
+  const adminRef = doc(db, 'admins', cleanUid);
+  const editorRef = doc(db, 'editors', cleanUid);
+
+  try {
+    const batch = writeBatch(db);
+    const userSnap = await getDoc(userRef);
+    if (userSnap.exists()) {
+      batch.update(userRef, {
+        role: nextRole,
+        updatedAt: serverTimestamp()
+      });
+    }
+
+    if (nextRole === 'administrateur') {
+      batch.set(adminRef, {
+        uid: cleanUid,
+        email: clampString(normalizedTargetEmail, 200),
+        grantedAt: serverTimestamp()
+      });
+      batch.delete(editorRef);
+    } else if (nextRole === 'redacteur') {
+      batch.set(editorRef, {
+        uid: cleanUid,
+        email: clampString(normalizedTargetEmail, 200),
+        grantedAt: serverTimestamp()
+      });
+      batch.delete(adminRef);
+    } else {
+      batch.delete(adminRef);
+      batch.delete(editorRef);
+    }
+
+    await batch.commit();
+    return { ok: true };
+  } catch (error) {
+    try {
+      handleFirestoreError(error, OperationType.WRITE, `users/${cleanUid}`);
+    } catch {
+      // Handled via return object
+    }
+    return {
+      ok: false,
+      error: 'Droits Firestore insuffisants pour modifier ce rôle. Vérifiez votre session administrateur.'
+    };
+  }
+}
+
 export async function fetchAdminWorkspaceFromFirestore(): Promise<{
   articles: Article[];
   categories: CategoryItem[];
@@ -260,7 +405,7 @@ export async function fetchAdminWorkspaceFromFirestore(): Promise<{
       name: String(raw.name || 'Lecteur'),
       email: String(raw.email || ''),
       password: '',
-      role: raw.role === 'administrateur' ? 'administrateur' : 'lecteur',
+      role: normalizeStaffRole(raw.role),
       subscriptionStatus: (raw.subscriptionStatus as UserAccount['subscriptionStatus']) || 'none',
       planId: raw.planId ? String(raw.planId) : undefined,
       planName: raw.planName ? String(raw.planName) : undefined,
@@ -295,6 +440,8 @@ export async function fetchAdminWorkspaceFromFirestore(): Promise<{
         phone: String(raw.phone || ''),
         status: raw.status === 'succeeded' ? 'succeeded' : 'failed',
         failureReason: raw.failureReason ? String(raw.failureReason) : undefined,
+        gatewayRef: raw.gatewayRef ? String(raw.gatewayRef) : undefined,
+        paymentMode: normalizePaymentMode(raw.paymentMode),
         date: String(raw.date || normalizeTimestampToIso(raw.createdAt))
       })
     ),
@@ -363,7 +510,7 @@ export async function fetchUserProfileAndTransactionsFromFirestore(): Promise<{
         name: String(raw.name || fbUser.displayName || 'Lecteur'),
         email: String(raw.email || fbUser.email || ''),
         password: '',
-        role: raw.role === 'administrateur' ? 'administrateur' : 'lecteur',
+        role: normalizeStaffRole(raw.role),
         subscriptionStatus: (raw.subscriptionStatus as UserAccount['subscriptionStatus']) || 'none',
         planId: raw.planId ? String(raw.planId) : undefined,
         planName: raw.planName ? String(raw.planName) : undefined,
@@ -407,6 +554,8 @@ export async function fetchUserProfileAndTransactionsFromFirestore(): Promise<{
       phone: String(raw.phone || ''),
       status: raw.status === 'succeeded' ? 'succeeded' : 'failed',
       failureReason: raw.failureReason ? String(raw.failureReason) : undefined,
+      gatewayRef: raw.gatewayRef ? String(raw.gatewayRef) : undefined,
+      paymentMode: normalizePaymentMode(raw.paymentMode),
       date: String(raw.date || normalizeTimestampToIso(raw.createdAt))
     })
   );
@@ -510,6 +659,12 @@ export async function recordAuthenticatedPaymentInFirestore(
     }
     if (tx.failureReason) {
       txPayload.failureReason = clampString(tx.failureReason, 240);
+    }
+    if (tx.gatewayRef) {
+      txPayload.gatewayRef = clampString(tx.gatewayRef, 200);
+    }
+    if (tx.paymentMode) {
+      txPayload.paymentMode = tx.paymentMode;
     }
 
     batch.set(txRef, txPayload);

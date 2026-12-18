@@ -32,7 +32,11 @@ import {
   useNewsStore
 } from '../data/store';
 import { PaymentProviderName, Transaction } from '../data/types';
-import { PAYMENT_PROVIDERS, ProviderBadge } from './AbonnementView';
+import {
+  PAYMENT_PROVIDERS,
+  ProviderBadge,
+  getGatewayForProviderId
+} from './AbonnementView';
 
 interface PaywallViewProps {
   article: Article;
@@ -61,6 +65,8 @@ export function PaywallView({
     guestAccess,
     currentRole,
     hasArticleAccess,
+    paymentConfig,
+    initiateGatewayPayment,
     processSimulatedPayment,
     processSingleArticlePayment
   } = useNewsStore();
@@ -100,6 +106,10 @@ export function PaywallView({
 
   const currentProvider =
     PAYMENT_PROVIDERS.find(p => p.id === selectedProvider) || PAYMENT_PROVIDERS[0];
+
+  const selectedGatewayKey = getGatewayForProviderId(currentProvider.id);
+  const selectedGatewayStatus = paymentConfig.gateways[selectedGatewayKey];
+  const isRealGateway = selectedGatewayStatus.mode !== 'simulation';
 
   const mobileProviders = PAYMENT_PROVIDERS.filter(p => p.category === 'mobile_money');
   const euroProviders = PAYMENT_PROVIDERS.filter(p => p.category === 'euro');
@@ -142,6 +152,30 @@ export function PaywallView({
 
     setErrorMsg(null);
     setIsProcessing(true);
+
+    if (isRealGateway) {
+      const launch = await initiateGatewayPayment({
+        mode: purchaseMode === 'single' ? 'single' : 'subscription',
+        offerId: purchaseMode === 'single' ? undefined : monthlyOffer.id,
+        articleId: purchaseMode === 'single' ? article.id : undefined,
+        articleTitle: purchaseMode === 'single' ? article.title : undefined,
+        provider: currentProvider.name as PaymentProviderName,
+        payerName: payerName.trim(),
+        payerPhone: payerPhone.trim(),
+        payerEmail: currentUser ? payerEmail.trim() || undefined : payerEmail.trim() || undefined
+      });
+
+      if (launch.ok && launch.checkoutUrl) {
+        window.location.assign(launch.checkoutUrl);
+        return;
+      }
+
+      if (!launch.requiresSimulation) {
+        setIsProcessing(false);
+        setErrorMsg(launch.error || 'Impossible de lancer le paiement sécurisé.');
+        return;
+      }
+    }
 
     const result =
       purchaseMode === 'single'
@@ -209,7 +243,7 @@ export function PaywallView({
               <img
                 src={article.image_url}
                 alt={article.title}
-                className="w-full h-full object-cover object-top"
+                className="w-full h-full object-contain object-center"
               />
             </div>
           )}
@@ -245,11 +279,15 @@ export function PaywallView({
             </div>
 
             <div className="flex flex-wrap items-center gap-3 text-xs text-[#6e747c] dark:text-slate-400">
-              <span className="font-semibold text-[#111315] dark:text-slate-200 flex items-center gap-1.5">
-                <User className="w-3.5 h-3.5 text-[#277898] dark:text-[#53b4d8]" />
-                {article.author}
-              </span>
-              <span>·</span>
+              {article.author?.trim() && (
+                <>
+                  <span className="font-semibold text-[#111315] dark:text-slate-200 flex items-center gap-1.5">
+                    <User className="w-3.5 h-3.5 text-[#277898] dark:text-[#53b4d8]" />
+                    {article.author}
+                  </span>
+                  <span>·</span>
+                </>
+              )}
               <span className="flex items-center gap-1">
                 <Calendar className="w-3.5 h-3.5" />
                 {formatDateFr(article.published_at)}
@@ -274,8 +312,8 @@ export function PaywallView({
             Vous avez déjà accès à l’intégralité de cet article
           </h2>
           <p className="text-xs sm:text-sm text-[#4b5159] dark:text-slate-300 max-w-lg mx-auto">
-            {currentRole === 'administrateur'
-              ? 'Votre session administrateur vous donne un accès complet à tous les contenus.'
+            {currentRole === 'administrateur' || currentRole === 'redacteur'
+              ? 'Votre session rédactionnelle vous donne un accès complet à tous les contenus.'
               : currentUser?.subscriptionStatus === 'active'
               ? `Votre abonnement (${currentUser.planName || 'Actif'}) est actif.`
               : guestAccess
@@ -470,9 +508,9 @@ export function PaywallView({
           <div className="space-y-4">
             <div className="space-y-2">
               <label className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#575c63] dark:text-slate-300 block">
-                Mobile Money (FCFA)
+                Mobile Money Côte d’Ivoire (FCFA via SasPay)
               </label>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {mobileProviders.map(prov => (
                   <button
                     type="button"
@@ -496,7 +534,7 @@ export function PaywallView({
             <div className="space-y-2">
               <label className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#575c63] dark:text-slate-300 flex items-center gap-1.5">
                 <Globe className="w-3.5 h-3.5 text-[#277898]" />
-                <span>Paiement International en Euros (€)</span>
+                <span>Paiement International en Euros (€) — Stripe & PayPal</span>
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 {euroProviders.map(prov => (
@@ -524,13 +562,30 @@ export function PaywallView({
               </div>
             </div>
 
-            <div className="p-3 bg-[#f3f1ec] dark:bg-[#171d29] border border-[#e3e0d6] dark:border-[#232a38] text-xs text-[#4b5159] dark:text-slate-300 flex items-start gap-2">
-              {isEuroSelected ? (
-                <Globe className="w-4 h-4 text-[#277898] dark:text-[#53b4d8] shrink-0 mt-0.5" />
-              ) : (
-                <Smartphone className="w-4 h-4 text-[#277898] dark:text-[#53b4d8] shrink-0 mt-0.5" />
-              )}
-              <span>{currentProvider.instruction}</span>
+            <div className="p-3 bg-[#f3f1ec] dark:bg-[#171d29] border border-[#e3e0d6] dark:border-[#232a38] text-xs text-[#4b5159] dark:text-slate-300 flex items-start justify-between gap-3">
+              <div className="flex items-start gap-2">
+                {isEuroSelected ? (
+                  <Globe className="w-4 h-4 text-[#277898] dark:text-[#53b4d8] shrink-0 mt-0.5" />
+                ) : (
+                  <Smartphone className="w-4 h-4 text-[#277898] dark:text-[#53b4d8] shrink-0 mt-0.5" />
+                )}
+                <span>{currentProvider.instruction}</span>
+              </div>
+              <span
+                className={`shrink-0 px-2 py-0.5 rounded-sm text-[10px] font-bold uppercase tracking-wider border ${
+                  selectedGatewayStatus.mode === 'live'
+                    ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                    : selectedGatewayStatus.mode === 'sandbox'
+                    ? 'bg-amber-50 dark:bg-amber-950/60 border-amber-500/40 text-amber-800 dark:text-amber-300'
+                    : 'bg-white dark:bg-[#121722] border-[#e3e0d6] dark:border-[#232a38] text-[#6e747c] dark:text-slate-400'
+                }`}
+              >
+                {selectedGatewayStatus.mode === 'live'
+                  ? 'Mode Réel'
+                  : selectedGatewayStatus.mode === 'sandbox'
+                  ? 'Mode Sandbox'
+                  : 'Mode Simulation'}
+              </span>
             </div>
           </div>
 
@@ -584,45 +639,47 @@ export function PaywallView({
               />
             </div>
 
-            <div className="p-3.5 bg-[#f3f1ec] dark:bg-[#171d29] border border-[#e3e0d6] dark:border-[#232a38] space-y-2">
-              <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#9e7b3b] dark:text-[#d4af6a] block">
-                Paramètre de simulation
-              </span>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                <label
-                  className={`flex items-center gap-2 p-2 border cursor-pointer ${
-                    simulateOutcome === 'success'
-                      ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-500 text-emerald-900 dark:text-emerald-200 font-semibold'
-                      : 'bg-white dark:bg-[#121722] border-[#e3e0d6] dark:border-[#232a38] text-[#4b5159] dark:text-slate-300'
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="paywallOutcome"
-                    checked={simulateOutcome === 'success'}
-                    onChange={() => setSimulateOutcome('success')}
-                    className="accent-emerald-600"
-                  />
-                  <span>Simuler un succès</span>
-                </label>
-                <label
-                  className={`flex items-center gap-2 p-2 border cursor-pointer ${
-                    simulateOutcome === 'failure'
-                      ? 'bg-red-50 dark:bg-red-950/60 border-red-500 text-red-900 dark:text-red-200 font-semibold'
-                      : 'bg-white dark:bg-[#121722] border-[#e3e0d6] dark:border-[#232a38] text-[#4b5159] dark:text-slate-300'
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="paywallOutcome"
-                    checked={simulateOutcome === 'failure'}
-                    onChange={() => setSimulateOutcome('failure')}
-                    className="accent-red-600"
-                  />
-                  <span>Simuler un échec</span>
-                </label>
+            {!isRealGateway && (
+              <div className="p-3.5 bg-[#f3f1ec] dark:bg-[#171d29] border border-[#e3e0d6] dark:border-[#232a38] space-y-2">
+                <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#9e7b3b] dark:text-[#d4af6a] block">
+                  Paramètre de simulation ({selectedGatewayStatus.label} non configuré)
+                </span>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                  <label
+                    className={`flex items-center gap-2 p-2 border cursor-pointer ${
+                      simulateOutcome === 'success'
+                        ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-500 text-emerald-900 dark:text-emerald-200 font-semibold'
+                        : 'bg-white dark:bg-[#121722] border-[#e3e0d6] dark:border-[#232a38] text-[#4b5159] dark:text-slate-300'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="paywallOutcome"
+                      checked={simulateOutcome === 'success'}
+                      onChange={() => setSimulateOutcome('success')}
+                      className="accent-emerald-600"
+                    />
+                    <span>Simuler un succès</span>
+                  </label>
+                  <label
+                    className={`flex items-center gap-2 p-2 border cursor-pointer ${
+                      simulateOutcome === 'failure'
+                        ? 'bg-red-50 dark:bg-red-950/60 border-red-500 text-red-900 dark:text-red-200 font-semibold'
+                        : 'bg-white dark:bg-[#121722] border-[#e3e0d6] dark:border-[#232a38] text-[#4b5159] dark:text-slate-300'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="paywallOutcome"
+                      checked={simulateOutcome === 'failure'}
+                      onChange={() => setSimulateOutcome('failure')}
+                      className="accent-red-600"
+                    />
+                    <span>Simuler un échec</span>
+                  </label>
+                </div>
               </div>
-            </div>
+            )}
 
             <button
               type="submit"
