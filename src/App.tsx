@@ -27,6 +27,7 @@ import { FyiView } from './views/FyiView';
 import { LoginView } from './views/LoginView';
 import { RegisterView } from './views/RegisterView';
 import { AuthGateView } from './views/AuthGateView';
+import { LegalView } from './views/LegalView';
 
 import { StoreProvider, useNewsStore } from './data/store';
 import { BRAND_ASSETS } from './data/mockData';
@@ -447,6 +448,17 @@ function AppContent() {
             )}
 
             {currentRoute === 'fyi' && <FyiView />}
+
+            {(currentRoute === 'mentions-legales' ||
+              currentRoute === 'charte-deontologique' ||
+              currentRoute === 'confidentialite' ||
+              currentRoute === 'cgv' ||
+              currentRoute === 'contact') && (
+              <LegalView
+                page={currentRoute}
+                onNavigate={handleNavigate}
+              />
+            )}
           </motion.div>
         </AnimatePresence>
       </main>

@@ -33,7 +33,8 @@ import {
   Clock,
   Send,
   Archive,
-  Upload
+  Upload,
+  RefreshCw
 } from 'lucide-react';
 import { Article } from '../data/mockData';
 import {
@@ -52,10 +53,12 @@ import {
   useNewsStore
 } from '../data/store';
 import { ConfirmModal } from '../components/ConfirmModal';
+import { FacebookSyncPanel } from '../components/FacebookSyncPanel';
 
 type AdminTab =
   | 'overview'
   | 'articles'
+  | 'facebook'
   | 'categories'
   | 'media'
   | 'journalists'
@@ -485,6 +488,7 @@ export function AdminDashboardView({ onNavigate, onSelectArticle }: AdminDashboa
   const navItems: { id: AdminTab; label: string; icon: React.ReactNode; badge?: number }[] = [
     { id: 'overview', label: 'Tableau de bord', icon: <LayoutDashboard className="w-4 h-4" /> },
     { id: 'articles', label: 'Articles', icon: <FileText className="w-4 h-4" />, badge: stats.pendingReviewCount || undefined },
+    { id: 'facebook', label: 'Sync Facebook', icon: <RefreshCw className="w-4 h-4" /> },
     { id: 'categories', label: 'Catégories', icon: <FolderOpen className="w-4 h-4" /> },
     { id: 'media', label: 'Médias', icon: <ImageIcon className="w-4 h-4" /> },
     { id: 'journalists', label: 'Journalistes', icon: <Users className="w-4 h-4" /> },
@@ -1893,6 +1897,13 @@ export function AdminDashboardView({ onNavigate, onSelectArticle }: AdminDashboa
                 </div>
               </div>
             </div>
+          )}
+
+          {/* ============================================================== */}
+          {/* ONGLET : SYNCHRONISATION FACEBOOK                              */}
+          {/* ============================================================== */}
+          {activeTab === 'facebook' && (
+            <FacebookSyncPanel onSelectArticle={onSelectArticle} />
           )}
         </div>
       </div>

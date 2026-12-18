@@ -17,6 +17,10 @@ export interface Article {
   published_at: string;
   views: number;
   content: string;
+  sourcePlatform?: 'facebook';
+  sourceExternalId?: string;
+  sourceUrl?: string;
+  gallery_images?: string[];
 }
 
 export interface Rubric {
@@ -44,8 +48,8 @@ export const BRAND_ASSETS = {
   bannerOfficial: "/assets/aistudio/eee_ec1e55e0.png",
   featuredVideoId: "ePYghfDPMIw",
   contactEmail: "redaction@letemps.ci",
-  phone: "+225 27 20 25 30 00",
-  address: "Boulevard de la République, Le Plateau, Abidjan - Côte d'Ivoire",
+  phone: "+225 05 06 33 65 10",
+  address: "06 BP 1441 Abidjan 06 — Côte d'Ivoire",
   whatsappChannelUrl: "https://whatsapp.com/channel/0029VaN3dF46RGJ9f6w4Wb1A"
 };
 
@@ -70,6 +74,20 @@ export const RUBRICS: Rubric[] = [
 
 export const INITIAL_ARTICLES: Article[] = [
   // ================= ACTUALITÉ =================
+  {
+    id: "act-fb-3",
+    title: "Le Temps : découvrez notre nouveau site internet le 17 décembre 2026",
+    excerpt: "Du papier à l'écran, l'information reste notre priorité. Le Temps franchit une nouvelle étape et se rapproche encore plus de vous.",
+    category: "Actualité",
+    author: "Rédaction Le Temps",
+    image_url: "/assets/aistudio/3_e210e1a5.jpg",
+    is_premium: false,
+    status: "published",
+    is_featured: true,
+    published_at: "2026-12-17T12:00:00",
+    views: 5420,
+    content: "<p>Du papier à l'écran, l'information reste notre priorité.</p><p><em>Le Temps</em> franchit une nouvelle étape et se rapproche encore plus de vous.</p><p>Rendez-vous le 17 décembre 2026 pour découvrir notre nouveau site internet.</p>"
+  },
   {
     id: "act-1",
     title: "Orpaillage illégal : dix dragues détruites sur le fleuve Bagoué",
@@ -330,6 +348,20 @@ export const INITIAL_ARTICLES: Article[] = [
 
   // ================= FAITS DIVERS =================
   {
+    id: "fd-fb-4",
+    title: "Cocody : le restaurant de Yvidero ravagé par un incendie",
+    excerpt: "Le restaurant La Terracota, propriété de l'animatrice ivoirienne Yvidero, a été ravagé par un incendie le dimanche 13 décembre 2026, alors que l'établissement accueillait des clients à l'occasion de son traditionnel brunch dominical.",
+    category: "Faits divers",
+    author: "Rédaction Le Temps",
+    image_url: "/assets/aistudio/4_275e8f05.jpg",
+    is_premium: false,
+    status: "published",
+    is_featured: true,
+    published_at: "2026-12-13T20:00:00",
+    views: 6850,
+    content: "<p>Le restaurant La Terracota, propriété de l'animatrice ivoirienne Yvidero, a été ravagé par un incendie le dimanche 13 décembre 2026, alors que l'établissement accueillait des clients à l'occasion de son traditionnel brunch dominical.</p><p>Selon les explications de l'animatrice, le sinistre s'est déclaré après le brunch. Des clients, des riverains et des passants se sont mobilisés spontanément avant même l'arrivée des sapeurs-pompiers pour tenter de contenir les flammes.</p><p>Le bilan humain est nul : aucune perte en vie humaine ni aucun blessé n'est à déplorer. Les dégâts matériels sont importants, mais leur ampleur exacte n'a pas encore été chiffrée. L'origine du feu reste inconnue à ce stade.</p><p>Yvidero a pris la parole sur sa page Facebook pour remercier ceux qui se sont mobilisés. « Les biens matériels se reconstruisent, mais la vie humaine n'a pas de prix », a-t-elle déclaré, assurant que « l'histoire de La Terracota ne s'arrête pas ici ».</p>"
+  },
+  {
     id: "fd-1",
     title: "Lutte contre l'orpaillage clandestin : opération spéciale de démantèlement dans le Nord",
     excerpt: "Les unités spécialisées ont appréhendé plusieurs exploitants clandestins et confisqué du matériel lourd utilisé illégalement.",
@@ -415,6 +447,34 @@ export const INITIAL_ARTICLES: Article[] = [
   },
 
   // ================= FLASH INFO =================
+  {
+    id: "fl-fb-1",
+    title: "Hommage : les mots de Marie Odette Lorougnon pour Gbagbo",
+    excerpt: "À lire dans Le Temps 18H : l'hommage de Marie Odette Lorougnon pour Gbagbo, le cri de détresse des victimes de Koumassi-Campement, la stratégie du CSP au PPA-CI et l'intérêt de l'AC Milan pour Amad Diallo.",
+    category: "Flash info",
+    author: "Rédaction Le Temps",
+    image_url: "/assets/aistudio/1_f1f4cdb2.jpg",
+    is_premium: false,
+    status: "published",
+    is_featured: true,
+    published_at: "2026-12-17T11:30:00",
+    views: 7640,
+    content: "<p><strong>À lire dans Le Temps 18H :</strong> Hommage, les mots de Marie Odette Lorougnon pour Gbagbo.</p><h3>Également à la Une :</h3><ul><li><strong>Alerte / 7 mois après le déguerpissement :</strong> Le cri de détresse des victimes de Koumassi-Campement</li><li>« Nous sommes livrés à nous-mêmes »</li><li>« Nos familles sont dispersées »</li><li><strong>Fonctionnement du PPA-CI :</strong> Le CSP affine sa stratégie</li><li><strong>Football :</strong> L'AC Milan veut Amad Diallo</li></ul><p><strong>À acheter à 200 FCFA</strong> par Wave ou Orange Money : <strong>0778406536</strong>.</p>"
+  },
+  {
+    id: "fl-fb-2",
+    title: "Côte d'Ivoire : le gouvernement annonce la dissolution du CEPICI",
+    excerpt: "Réuni en Conseil des ministres ce mercredi 16 décembre 2026, le gouvernement ivoirien a adopté un décret portant dissolution du Centre de promotion des investissements en Côte d'Ivoire (CEPICI) dans sa forme actuelle.",
+    category: "Flash info",
+    author: "Rédaction Le Temps",
+    image_url: "/assets/aistudio/2_334514a9.jpg",
+    is_premium: false,
+    status: "published",
+    is_featured: true,
+    published_at: "2026-12-16T18:00:00",
+    views: 7320,
+    content: "<p>Réuni en Conseil des ministres ce mercredi 16 décembre 2026, le gouvernement ivoirien a adopté un décret portant dissolution du Centre de promotion des investissements en Côte d'Ivoire (CEPICI) dans sa forme actuelle.</p><p>La nouvelle entité conservera la dénomination CEPICI, ainsi que les missions, les activités et le patrimoine de l'établissement dissous. La principale évolution concerne son statut juridique : le CEPICI, jusque-là établissement public à caractère administratif, deviendra un établissement public de type particulier, doté d'une autonomie de financement et de gestion renforcée.</p><p>Le porte-parole du gouvernement, Amadou Coulibaly, a assuré qu'aucune interruption ne sera observée dans le traitement des dossiers des investisseurs.</p>"
+  },
   {
     id: "fl-1",
     title: "État civil : l'ONECI présente une plateforme numérique accessible depuis smartphone",

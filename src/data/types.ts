@@ -143,3 +143,62 @@ export interface ToastMessage {
   message: string;
   type: 'success' | 'error' | 'info';
 }
+
+export type FacebookSyncSource = 'meta_graph' | 'rss_feed' | 'manual_import';
+
+export interface FacebookSyncLog {
+  id: string;
+  syncedAt: string;
+  source: FacebookSyncSource;
+  status: 'success' | 'error';
+  importedArticles: number;
+  importedPhotos: number;
+  skippedDuplicates: number;
+  message: string;
+}
+
+export interface FacebookSyncConfig {
+  pageUrl: string;
+  feedUrl: string;
+  autoSyncEnabled: boolean;
+  intervalMinutes: number;
+  autoPublish: boolean;
+  markAsFeatured: boolean;
+  lastSyncedAt: string | null;
+  lastStatus: 'idle' | 'success' | 'error';
+  lastMessage: string;
+  recentLogs: FacebookSyncLog[];
+}
+
+export interface FacebookSyncSummary {
+  ok: boolean;
+  source: FacebookSyncSource;
+  syncedAt: string;
+  importedArticles: number;
+  importedPhotos: number;
+  skippedDuplicates: number;
+  message: string;
+  error?: string;
+}
+
+export interface FacebookLinkPreview {
+  ok: boolean;
+  url: string;
+  title?: string;
+  description?: string;
+  imageUrl?: string;
+  warning?: string;
+  error?: string;
+}
+
+export interface FacebookQuickImportPayload {
+  sourceUrl?: string;
+  rawText: string;
+  categoryOverride?: string;
+  author?: string;
+  photoUrls: string[];
+  publishImmediately?: boolean;
+  markAsFeatured?: boolean;
+  isPremium?: boolean;
+}
+

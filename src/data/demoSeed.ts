@@ -166,6 +166,38 @@ export const SEED_ARTICLES: Article[] = [
 
 export const SEED_MEDIA: MediaItem[] = [
   {
+    id: 'med_fb_3',
+    title: 'Le Temps — Lancement du nouveau site internet (17 déc. 2026)',
+    url: '/assets/aistudio/3_e210e1a5.jpg',
+    type: 'image',
+    addedAt: '2026-12-17T12:00:00Z',
+    addedBy: 'Rédaction Le Temps'
+  },
+  {
+    id: 'med_fb_1',
+    title: 'Flash info — Hommage de Marie Odette Lorougnon pour Gbagbo',
+    url: '/assets/aistudio/1_f1f4cdb2.jpg',
+    type: 'image',
+    addedAt: '2026-12-17T11:30:00Z',
+    addedBy: 'Rédaction Le Temps'
+  },
+  {
+    id: 'med_fb_2',
+    title: 'Flash info — Dissolution du CEPICI en Conseil des ministres',
+    url: '/assets/aistudio/2_334514a9.jpg',
+    type: 'image',
+    addedAt: '2026-12-16T18:00:00Z',
+    addedBy: 'Rédaction Le Temps'
+  },
+  {
+    id: 'med_fb_4',
+    title: 'Faits divers — Incendie au restaurant La Terracota de Yvidero à Cocody',
+    url: '/assets/aistudio/4_275e8f05.jpg',
+    type: 'image',
+    addedAt: '2026-12-13T20:00:00Z',
+    addedBy: 'Rédaction Le Temps'
+  },
+  {
     id: 'med_1',
     title: 'À la Une — Opération Bagoué',
     url: '/assets/aistudio/WhatsApp_Image_2026-10-27_at_10.24.09_7a5e07ea.jpeg',

@@ -21,10 +21,12 @@ import {
   Shield,
   Sparkles,
   LogIn,
-  CheckCircle2
+  CheckCircle2,
+  ExternalLink
 } from 'lucide-react';
 import { Article, RUBRICS, BRAND_ASSETS } from '../data/mockData';
 import { formatDateFr, calculateReadingTime, SINGLE_ARTICLE_PRICE, fcfaToEur, useNewsStore } from '../data/store';
+import { isFacebookHost } from '../data/facebookParser';
 import { MinimalVideoPlayer } from '../components/MinimalVideoPlayer';
 import { ReadingProgressBar, EditorialReveal } from '../components/EditorialMotion';
 
@@ -204,6 +206,19 @@ export function ArticleView({
             </div>
 
             <div className="flex items-center space-x-2">
+              {article.sourceUrl && isFacebookHost(article.sourceUrl) && (
+                <a
+                  href={article.sourceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm border border-[#e3e0d6] dark:border-[#232a38] bg-white dark:bg-[#121722] hover:border-[#277898] text-[#111315] dark:text-slate-200 font-semibold text-[11px] uppercase tracking-wider transition-colors"
+                  title="Consulter la publication originale sur Facebook"
+                >
+                  <span>Facebook</span>
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              )}
+
               <button
                 type="button"
                 onClick={handleShareWhatsApp}
@@ -287,10 +302,34 @@ export function ArticleView({
 
         {/* Corps de l'article OU Paywall */}
         {isUnlocked ? (
-          <div
-            className="editorial-prose editorial-dropcap max-w-[68ch] text-[#1d2024] dark:text-slate-200 text-[16.5px] sm:text-[18px]"
-            dangerouslySetInnerHTML={{ __html: article.content }}
-          />
+          <div className="space-y-6">
+            <div
+              className="editorial-prose editorial-dropcap max-w-[68ch] text-[#1d2024] dark:text-slate-200 text-[16.5px] sm:text-[18px]"
+              dangerouslySetInnerHTML={{ __html: article.content }}
+            />
+            {Array.isArray(article.gallery_images) && article.gallery_images.length > 1 && (
+              <div className="border-t border-[#e3e0d6] dark:border-[#232a38] pt-5 space-y-3">
+                <h2 className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#575c63] dark:text-slate-400">
+                  Galerie photos de la publication ({article.gallery_images.length})
+                </h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {article.gallery_images.slice(1).map((imgUrl, idx) => (
+                    <figure
+                      key={`${imgUrl.slice(0, 32)}_${idx}`}
+                      className="overflow-hidden bg-[#111620] border border-[#e3e0d6] dark:border-[#232a38]"
+                    >
+                      <img
+                        src={imgUrl}
+                        alt={`${article.title} — Photo ${idx + 2}`}
+                        className="w-full max-h-[360px] object-contain mx-auto"
+                        loading="lazy"
+                      />
+                    </figure>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
         ) : (
           <div className="space-y-6">
             <div className="relative overflow-hidden">

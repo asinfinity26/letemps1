@@ -1,0 +1,305 @@
+{
+  "entities": {
+    "Article": {
+      "title": "Article",
+      "description": "Article éditorial publié ou en cours de rédaction sur Le Temps.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 3, "maxLength": 300 },
+        "excerpt": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "author": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "image_url": { "type": "string", "maxLength": 1000 },
+        "youtube_url": { "type": "string", "maxLength": 500 },
+        "is_premium": { "type": "boolean" },
+        "status": {
+          "type": "string",
+          "enum": ["published", "draft", "pending_review", "unpublished", "archived"]
+        },
+        "is_featured": { "type": "boolean" },
+        "published_at": { "type": "string", "maxLength": 64 },
+        "views": { "type": "integer" },
+        "content": { "type": "string", "maxLength": 100000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "title",
+        "excerpt",
+        "category",
+        "author",
+        "image_url",
+        "is_premium",
+        "status",
+        "is_featured",
+        "published_at",
+        "views",
+        "content"
+      ]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Rubrique éditoriale du journal Le Temps.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "slug": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[a-z0-9\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "color": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "description": { "type": "string", "maxLength": 500 }
+      },
+      "required": ["id", "slug", "name", "color", "description"]
+    },
+    "MediaItem": {
+      "title": "MediaItem",
+      "description": "Ressource image ou vidéo de la médiathèque éditoriale.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "url": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "type": { "type": "string", "enum": ["image", "video"] },
+        "addedAt": { "type": "string", "maxLength": 64 },
+        "addedBy": { "type": "string", "maxLength": 120 }
+      },
+      "required": ["id", "title", "url", "type", "addedAt", "addedBy"]
+    },
+    "SubscriptionOffer": {
+      "title": "SubscriptionOffer",
+      "description": "Formule d'abonnement (1 200 / 4 000 / 10 000 FCFA).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "level": { "type": "string", "maxLength": 120 },
+        "name": { "type": "string", "maxLength": 120 },
+        "priceAmount": { "type": "integer" },
+        "priceFormatted": { "type": "string", "maxLength": 40 },
+        "currency": { "type": "string", "enum": ["FCFA", "EUR"] },
+        "durationDays": { "type": "integer" },
+        "period": { "type": "string", "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 500 },
+        "badge": { "type": "string", "maxLength": 60 },
+        "popular": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "features": { "type": "array" }
+      },
+      "required": [
+        "id",
+        "level",
+        "name",
+        "priceAmount",
+        "priceFormatted",
+        "currency",
+        "durationDays",
+        "period",
+        "description",
+        "popular",
+        "active",
+        "features"
+      ]
+    },
+    "Comment": {
+      "title": "Comment",
+      "description": "Commentaire lecteur soumis à modération éditoriale (sans PII publique).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "articleId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "articleTitle": { "type": "string", "maxLength": 300 },
+        "author": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "date": { "type": "string", "maxLength": 64 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "likes": { "type": "integer" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerUid",
+        "articleId",
+        "articleTitle",
+        "author",
+        "date",
+        "text",
+        "likes",
+        "status",
+        "createdAt"
+      ]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Compte abonné ou administrateur contenant des PII strictement isolées par propriétaire/admin.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "firstName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "lastName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "role": { "type": "string", "enum": ["lecteur", "administrateur"] },
+        "subscriptionStatus": { "type": "string", "enum": ["none", "active", "expired", "pending"] },
+        "planId": { "type": "string", "maxLength": 64 },
+        "planName": { "type": "string", "maxLength": 120 },
+        "startDate": { "type": "string", "maxLength": 64 },
+        "endDate": { "type": "string", "maxLength": 64 },
+        "paymentMethod": { "type": "string", "maxLength": 60 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "lastTransactionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "purchasedArticleIds": { "type": "array" },
+        "bookmarks": { "type": "array" },
+        "history": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "firstName",
+        "lastName",
+        "name",
+        "email",
+        "role",
+        "subscriptionStatus",
+        "purchasedArticleIds",
+        "bookmarks",
+        "history",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Journal des paiements virtuels (Mobile Money FCFA et PayPal/Apple Pay/Carte en EUR).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reference": { "type": "string", "maxLength": 64 },
+        "userName": { "type": "string", "maxLength": 160 },
+        "userEmail": { "type": "string", "maxLength": 200 },
+        "accessType": { "type": "string", "enum": ["guest", "subscriber"] },
+        "offerId": { "type": "string", "maxLength": 128 },
+        "offerName": { "type": "string", "maxLength": 240 },
+        "articleId": { "type": "string", "maxLength": 128 },
+        "amount": { "type": "number" },
+        "amountFcfa": { "type": "integer" },
+        "currency": { "type": "string", "enum": ["FCFA", "EUR"] },
+        "provider": {
+          "type": "string",
+          "enum": ["Wave", "Orange Money", "MTN Mobile Money", "PayPal", "Apple Pay", "Carte bancaire"]
+        },
+        "phone": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["succeeded", "failed"] },
+        "failureReason": { "type": "string", "maxLength": 240 },
+        "date": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerUid",
+        "reference",
+        "userName",
+        "userEmail",
+        "accessType",
+        "offerId",
+        "offerName",
+        "amount",
+        "amountFcfa",
+        "currency",
+        "provider",
+        "phone",
+        "status",
+        "date",
+        "createdAt"
+      ]
+    },
+    "Journalist": {
+      "title": "Journalist",
+      "description": "Membre de la rédaction (accès réservé à l'administration car contient un e-mail professionnel).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "bio": { "type": "string", "maxLength": 1000 },
+        "avatar": { "type": "string", "maxLength": 1000 },
+        "active": { "type": "boolean" },
+        "joinedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["id", "name", "role", "email", "bio", "avatar", "active", "joinedAt"]
+    },
+    "TeamActivity": {
+      "title": "TeamActivity",
+      "description": "Journal d'activité interne de la rédaction et des paiements.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actor": { "type": "string", "maxLength": 120 },
+        "action": { "type": "string", "maxLength": 240 },
+        "target": { "type": "string", "maxLength": 240 },
+        "timestamp": { "type": "string", "maxLength": 64 },
+        "type": {
+          "type": "string",
+          "enum": ["article", "comment", "media", "subscriber", "category", "journalist", "offer", "payment"]
+        },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "actor", "action", "target", "timestamp", "type", "createdAt"]
+    },
+    "AdminMember": {
+      "title": "AdminMember",
+      "description": "Registre des administrateurs vérifiés autorisés sur le back-office.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "grantedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "grantedAt"]
+    }
+  },
+  "firestore": {
+    "/articles/{articleId}": {
+      "schema": { "$ref": "#/entities/Article" },
+      "description": "Catalogue des articles du journal (lecture publique des articles publiés, gestion par les administrateurs)."
+    },
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "Rubriques éditoriales (lecture publique, gestion par les administrateurs)."
+    },
+    "/media_items/{mediaId}": {
+      "schema": { "$ref": "#/entities/MediaItem" },
+      "description": "Bibliothèque média éditoriale (lecture publique, gestion par les administrateurs)."
+    },
+    "/subscription_offers/{offerId}": {
+      "schema": { "$ref": "#/entities/SubscriptionOffer" },
+      "description": "Formules d'abonnement 1 200 / 4 000 / 10 000 FCFA (lecture publique, gestion par les administrateurs)."
+    },
+    "/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/Comment" },
+      "description": "Commentaires lecteurs (lecture publique uniquement pour les commentaires approuvés, modération admin)."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Profils utilisateurs et droits d'abonnement (accès PII isolé au propriétaire ou aux administrateurs)."
+    },
+    "/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "Historique des paiements virtuels FCFA/EUR (accès strictement réservé au propriétaire ou aux administrateurs)."
+    },
+    "/journalists/{journalistId}": {
+      "schema": { "$ref": "#/entities/Journalist" },
+      "description": "Répertoire interne des journalistes (accès réservé aux administrateurs)."
+    },
+    "/activities/{activityId}": {
+      "schema": { "$ref": "#/entities/TeamActivity" },
+      "description": "Journal d'activité rédactionnel (accès réservé aux administrateurs)."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminMember" },
+      "description": "Registre RBAC des administrateurs (lecture et gestion réservées aux administrateurs)."
+    }
+  }
+}

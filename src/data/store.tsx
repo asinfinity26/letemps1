@@ -10,6 +10,10 @@ import {
   CategoryItem,
   CommentItem,
   CommentStatus,
+  FacebookLinkPreview,
+  FacebookQuickImportPayload,
+  FacebookSyncConfig,
+  FacebookSyncSummary,
   GuestAccess,
   Journalist,
   MediaItem,
@@ -40,7 +44,14 @@ import {
   isEuroProvider,
   formatAmountWithCurrency
 } from './currency';
-import { signInWithGoogle, logOutFirebase } from '../lib/firebase';
+import { auth, signInWithGoogle, logOutFirebase } from '../lib/firebase';
+import {
+  fetchPublicCatalogFromFirestore,
+  recordAuthenticatedPaymentInFirestore,
+  syncAdminArticleToFirestore,
+  syncAdminOfferToFirestore,
+  syncAuthenticatedUserProfileToFirestore
+} from '../lib/firestoreSync';
 
 export {
   SINGLE_ARTICLE_PRICE,
@@ -52,6 +63,7 @@ export {
 
 const SESSION_KEYS = {
   CURRENT_USER_ID: 'letemps_proto_v1_current_user_id',
+  SESSION_TOKEN: 'letemps_proto_v1_session_token',
   GUEST_TOKEN: 'letemps_proto_v1_guest_token',
   BOOKMARKS: 'letemps_proto_v1_bookmarks',
   HISTORY: 'letemps_proto_v1_history'
@@ -191,6 +203,25 @@ interface NewsStoreContextValue {
     payerEmail?: string;
     simulateOutcome: 'success' | 'failure';
   }) => Promise<PaymentSimulationResult>;
+
+  // Facebook Sync & Quick Import (Admin)
+  facebookSyncConfig: FacebookSyncConfig | null;
+  metaGraphConfigured: boolean;
+  isSyncingFacebook: boolean;
+  refreshFacebookStatus: () => Promise<void>;
+  saveFacebookSyncConfig: (patch: {
+    pageUrl?: string;
+    feedUrl?: string;
+    autoSyncEnabled?: boolean;
+    intervalMinutes?: number;
+    autoPublish?: boolean;
+    markAsFeatured?: boolean;
+  }) => Promise<{ ok: boolean; error?: string }>;
+  triggerFacebookSync: () => Promise<FacebookSyncSummary>;
+  previewFacebookLink: (url: string) => Promise<FacebookLinkPreview>;
+  importFacebookPost: (
+    payload: FacebookQuickImportPayload
+  ) => Promise<{ ok: boolean; summary: FacebookSyncSummary; importedArticle?: Article }>;
 }
 
 const NewsStoreContext = createContext<NewsStoreContextValue | null>(null);
@@ -202,11 +233,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [currentUserId, setCurrentUserId] = useState<string | null>(() =>
     readSessionStorage<string | null>(SESSION_KEYS.CURRENT_USER_ID, null)
   );
+  const [sessionToken, setSessionToken] = useState<string | null>(() =>
+    readSessionStorage<string | null>(SESSION_KEYS.SESSION_TOKEN, null)
+  );
   const [guestToken, setGuestToken] = useState<string | null>(() =>
     readSessionStorage<string | null>(SESSION_KEYS.GUEST_TOKEN, null)
   );
   const [guestAccess, setGuestAccess] = useState<GuestAccess | null>(null);
   const [isLoadingStore, setIsLoadingStore] = useState<boolean>(true);
+  const [facebookSyncConfig, setFacebookSyncConfig] = useState<FacebookSyncConfig | null>(null);
+  const [metaGraphConfigured, setMetaGraphConfigured] = useState<boolean>(false);
+  const [isSyncingFacebook, setIsSyncingFacebook] = useState<boolean>(false);
 
   const [journalists, setJournalists] = useState<Journalist[]>(SEED_JOURNALISTS);
   const [categories, setCategories] = useState<CategoryItem[]>(SEED_CATEGORIES);
@@ -224,6 +261,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   useEffect(() => writeSessionStorage(SESSION_KEYS.CURRENT_USER_ID, currentUserId), [currentUserId]);
+  useEffect(() => writeSessionStorage(SESSION_KEYS.SESSION_TOKEN, sessionToken), [sessionToken]);
   useEffect(() => writeSessionStorage(SESSION_KEYS.GUEST_TOKEN, guestToken), [guestToken]);
   useEffect(() => writeSessionStorage(SESSION_KEYS.BOOKMARKS, localBookmarks), [localBookmarks]);
   useEffect(() => writeSessionStorage(SESSION_KEYS.HISTORY, localHistory), [localHistory]);
@@ -246,6 +284,25 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (Array.isArray(data.activities)) setActivities(data.activities);
       if ('guestAccess' in data) {
         setGuestAccess(data.guestAccess || null);
+      }
+
+      // Merge any live public editorial updates stored in Firestore
+      const cloudCatalog = await fetchPublicCatalogFromFirestore();
+      if (cloudCatalog.articles.length > 0) {
+        setArticles(prev => {
+          const map = new Map(prev.map(a => [a.id, a]));
+          cloudCatalog.articles.forEach(a => map.set(a.id, a));
+          return Array.from(map.values()).sort((a, b) =>
+            b.published_at.localeCompare(a.published_at)
+          );
+        });
+      }
+      if (cloudCatalog.offers.length > 0) {
+        setOffers(prev => {
+          const map = new Map(prev.map(o => [o.id, o]));
+          cloudCatalog.offers.forEach(o => map.set(o.id, o));
+          return Array.from(map.values());
+        });
       }
     } catch (err) {
       console.error('Failed to hydrate store from API:', err);
@@ -346,6 +403,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           return exists ? prev.map(u => (u.id === loggedUser.id ? loggedUser : u)) : [loggedUser, ...prev];
         });
         setCurrentUserId(loggedUser.id);
+        if (typeof data.sessionToken === 'string') {
+          setSessionToken(data.sessionToken);
+        }
         addToast(
           `Bienvenue, ${loggedUser.name} (${loggedUser.role === 'administrateur' ? 'Administrateur' : 'Lecteur'})`,
           'success'
@@ -385,6 +445,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setActivities(prev => [data.activity, ...prev].slice(0, 30));
       }
       setCurrentUserId(syncedUser.id);
+      if (typeof data.sessionToken === 'string') {
+        setSessionToken(data.sessionToken);
+      }
+      void syncAuthenticatedUserProfileToFirestore(syncedUser);
       addToast(`Bienvenue, ${syncedUser.name} (Compte Google)`, 'success');
       return { ok: true, user: syncedUser };
     } catch (err: unknown) {
@@ -430,6 +494,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           setActivities(prev => [data.activity, ...prev].slice(0, 30));
         }
         setCurrentUserId(newUser.id);
+        if (typeof data.sessionToken === 'string') {
+          setSessionToken(data.sessionToken);
+        }
         addToast('Compte lecteur créé avec succès !', 'success');
         return { ok: true, user: newUser };
       } catch {
@@ -479,6 +546,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const logout = useCallback(() => {
     setCurrentUserId(null);
+    setSessionToken(null);
+    setFacebookSyncConfig(null);
     void logOutFirebase().catch(() => {});
     addToast('Vous êtes maintenant déconnecté.', 'info');
   }, [addToast]);
@@ -505,6 +574,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setActivities(prev => [data.activity, ...prev].slice(0, 30));
       }
       setCurrentUserId(null);
+      setSessionToken(null);
+      setFacebookSyncConfig(null);
       void logOutFirebase().catch(() => {});
 
       addToast(
@@ -581,6 +652,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         .then(data => {
           if (data?.article) {
             setArticles(prev => prev.map(a => (a.id === tempId ? data.article : a)));
+            void syncAdminArticleToFirestore(data.article);
           }
           if (data?.activity) {
             setActivities(prev => [data.activity, ...prev].slice(0, 30));
@@ -995,7 +1067,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(patch)
-      }).catch(() => {});
+      })
+        .then(r => r.json())
+        .then(data => {
+          if (data?.offer) void syncAdminOfferToFirestore(data.offer);
+        })
+        .catch(() => {});
       addToast('Offre d’abonnement mise à jour.', 'success');
     },
     [pushActivity, addToast]
@@ -1069,6 +1146,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             return exists ? prev.map(u => (u.id === updatedUser.id ? updatedUser : u)) : [updatedUser, ...prev];
           });
           setCurrentUserId(updatedUser.id);
+          if (data.transaction) {
+            void recordAuthenticatedPaymentInFirestore(tx, updatedUser);
+          }
         }
 
         if (!res.ok || !data.ok) {
@@ -1158,6 +1238,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             return exists ? prev.map(u => (u.id === updatedUser.id ? updatedUser : u)) : [updatedUser, ...prev];
           });
           setCurrentUserId(updatedUser.id);
+          if (data.transaction) {
+            void recordAuthenticatedPaymentInFirestore(tx, updatedUser);
+          }
         }
         if (data.guestAccess) {
           const updatedGuest: GuestAccess = data.guestAccess;
@@ -1184,6 +1267,223 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       }
     },
     [currentUser, guestAccess, guestToken, addToast]
+  );
+
+  // Facebook Sync & Quick Import (Admin)
+  const buildAdminHeaders = useCallback(async (): Promise<Record<string, string>> => {
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (sessionToken) {
+      headers['X-Session-Token'] = sessionToken;
+    }
+    try {
+      const fbUser = auth.currentUser;
+      if (fbUser) {
+        const idToken = await fbUser.getIdToken();
+        if (idToken) headers.Authorization = `Bearer ${idToken}`;
+      }
+    } catch {
+      // Fall back to signed session token header
+    }
+    return headers;
+  }, [sessionToken]);
+
+  const refreshFacebookStatus = useCallback(async () => {
+    if (currentRole !== 'administrateur') return;
+    try {
+      const headers = await buildAdminHeaders();
+      const res = await fetch('/api/facebook/status', { headers });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data?.facebookSync) setFacebookSyncConfig(data.facebookSync);
+      if (typeof data?.metaGraphConfigured === 'boolean') {
+        setMetaGraphConfigured(data.metaGraphConfigured);
+      }
+    } catch {
+      // Ignore silent refresh failures
+    }
+  }, [currentRole, buildAdminHeaders]);
+
+  useEffect(() => {
+    if (currentRole === 'administrateur') {
+      void refreshFacebookStatus();
+    }
+  }, [currentRole, refreshFacebookStatus]);
+
+  const saveFacebookSyncConfig = useCallback(
+    async (patch: {
+      pageUrl?: string;
+      feedUrl?: string;
+      autoSyncEnabled?: boolean;
+      intervalMinutes?: number;
+      autoPublish?: boolean;
+      markAsFeatured?: boolean;
+    }): Promise<{ ok: boolean; error?: string }> => {
+      try {
+        const headers = await buildAdminHeaders();
+        const res = await fetch('/api/facebook/config', {
+          method: 'PUT',
+          headers,
+          body: JSON.stringify(patch)
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          const err = data?.error || 'Impossible d’enregistrer la configuration Facebook.';
+          addToast(err, 'error');
+          return { ok: false, error: err };
+        }
+        if (data.facebookSync) setFacebookSyncConfig(data.facebookSync);
+        if (typeof data.metaGraphConfigured === 'boolean') {
+          setMetaGraphConfigured(data.metaGraphConfigured);
+        }
+        addToast('Configuration Sync Facebook enregistrée.', 'success');
+        return { ok: true };
+      } catch {
+        const err = 'Impossible de joindre le serveur de synchronisation.';
+        addToast(err, 'error');
+        return { ok: false, error: err };
+      }
+    },
+    [buildAdminHeaders, addToast]
+  );
+
+  const triggerFacebookSync = useCallback(async (): Promise<FacebookSyncSummary> => {
+    setIsSyncingFacebook(true);
+    try {
+      const headers = await buildAdminHeaders();
+      const res = await fetch('/api/facebook/sync', {
+        method: 'POST',
+        headers
+      });
+      const data = await res.json();
+      if (Array.isArray(data.articles)) setArticles(data.articles);
+      if (Array.isArray(data.media)) setMedia(data.media);
+      if (Array.isArray(data.activities)) setActivities(data.activities);
+      if (data.facebookSync) setFacebookSyncConfig(data.facebookSync);
+      if (typeof data.metaGraphConfigured === 'boolean') {
+        setMetaGraphConfigured(data.metaGraphConfigured);
+      }
+      if (Array.isArray(data.importedArticles)) {
+        data.importedArticles.forEach((art: Article) => {
+          void syncAdminArticleToFirestore(art);
+        });
+      }
+
+      const summary: FacebookSyncSummary = data.summary || {
+        ok: Boolean(res.ok && data.ok),
+        source: 'rss_feed',
+        syncedAt: new Date().toISOString(),
+        importedArticles: 0,
+        importedPhotos: 0,
+        skippedDuplicates: 0,
+        message: data.error || 'Synchronisation terminée.',
+        error: data.error
+      };
+      addToast(summary.message, summary.ok ? 'success' : 'error');
+      return summary;
+    } catch {
+      const fallback: FacebookSyncSummary = {
+        ok: false,
+        source: 'rss_feed',
+        syncedAt: new Date().toISOString(),
+        importedArticles: 0,
+        importedPhotos: 0,
+        skippedDuplicates: 0,
+        message: 'Erreur réseau lors de la synchronisation Facebook.',
+        error: 'Erreur réseau lors de la synchronisation Facebook.'
+      };
+      addToast(fallback.message, 'error');
+      return fallback;
+    } finally {
+      setIsSyncingFacebook(false);
+    }
+  }, [buildAdminHeaders, addToast]);
+
+  const previewFacebookLink = useCallback(
+    async (url: string): Promise<FacebookLinkPreview> => {
+      try {
+        const headers = await buildAdminHeaders();
+        const res = await fetch('/api/facebook/preview-link', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ url })
+        });
+        const data = (await res.json()) as FacebookLinkPreview;
+        if (!res.ok || !data.ok) {
+          addToast(data.error || 'Lien Facebook invalide.', 'error');
+        } else if (data.warning) {
+          addToast(data.warning, 'info');
+        } else {
+          addToast('Métadonnées récupérées depuis le lien Facebook.', 'success');
+        }
+        return data;
+      } catch {
+        const fallback: FacebookLinkPreview = {
+          ok: false,
+          url,
+          error: 'Impossible d’analyser ce lien pour le moment.'
+        };
+        addToast(fallback.error!, 'error');
+        return fallback;
+      }
+    },
+    [buildAdminHeaders, addToast]
+  );
+
+  const importFacebookPost = useCallback(
+    async (
+      payload: FacebookQuickImportPayload
+    ): Promise<{ ok: boolean; summary: FacebookSyncSummary; importedArticle?: Article }> => {
+      setIsSyncingFacebook(true);
+      try {
+        const headers = await buildAdminHeaders();
+        const res = await fetch('/api/facebook/import-post', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (Array.isArray(data.articles)) setArticles(data.articles);
+        if (Array.isArray(data.media)) setMedia(data.media);
+        if (Array.isArray(data.activities)) setActivities(data.activities);
+        if (data.facebookSync) setFacebookSyncConfig(data.facebookSync);
+        if (data.importedArticle) {
+          void syncAdminArticleToFirestore(data.importedArticle);
+        }
+
+        const summary: FacebookSyncSummary = data.summary || {
+          ok: Boolean(res.ok && data.ok),
+          source: 'manual_import',
+          syncedAt: new Date().toISOString(),
+          importedArticles: data.importedArticle ? 1 : 0,
+          importedPhotos: Array.isArray(data.importedMedia) ? data.importedMedia.length : 0,
+          skippedDuplicates: 0,
+          message: data.error || 'Import terminé.',
+          error: data.error
+        };
+        addToast(summary.message, summary.ok ? 'success' : 'error');
+        return {
+          ok: summary.ok,
+          summary,
+          importedArticle: data.importedArticle
+        };
+      } catch {
+        const fallback: FacebookSyncSummary = {
+          ok: false,
+          source: 'manual_import',
+          syncedAt: new Date().toISOString(),
+          importedArticles: 0,
+          importedPhotos: 0,
+          skippedDuplicates: 0,
+          message: 'Erreur réseau lors de l’import Facebook.',
+          error: 'Erreur réseau lors de l’import Facebook.'
+        };
+        addToast(fallback.message, 'error');
+        return { ok: false, summary: fallback };
+      } finally {
+        setIsSyncingFacebook(false);
+      }
+    },
+    [buildAdminHeaders, addToast]
   );
 
   const value: NewsStoreContextValue = {
@@ -1238,7 +1538,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     updateOffer,
     hasArticleAccess,
     processSimulatedPayment,
-    processSingleArticlePayment
+    processSingleArticlePayment,
+    facebookSyncConfig,
+    metaGraphConfigured,
+    isSyncingFacebook,
+    refreshFacebookStatus,
+    saveFacebookSyncConfig,
+    triggerFacebookSync,
+    previewFacebookLink,
+    importFacebookPost
   };
 
   return <NewsStoreContext.Provider value={value}>{children}</NewsStoreContext.Provider>;

@@ -189,15 +189,52 @@ export function Footer({ onNavigate }: FooterProps) {
 
       {/* Colophon / Copyright */}
       <div className="bg-[#090c12] border-t border-white/10 py-5 text-xs text-slate-400 px-4">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
-          <span>© 2026 Le Temps. Tous droits réservés. Quotidien indépendant ivoirien.</span>
-          <div className="flex items-center space-x-4 text-[11px]">
-            <span className="hover:text-white transition-colors cursor-pointer">Mentions légales</span>
-            <span>·</span>
-            <span className="hover:text-white transition-colors cursor-pointer">Charte déontologique</span>
-            <span>·</span>
-            <span className="hover:text-white transition-colors cursor-pointer">Confidentialité</span>
-          </div>
+        <div className="max-w-7xl mx-auto flex flex-col lg:flex-row items-center justify-between gap-3">
+          <span>© 2026 Les Éditions Le Temps — Le Temps (Édition 18H). Tous droits réservés.</span>
+          <nav
+            aria-label="Liens légaux et contact"
+            className="flex flex-wrap items-center justify-center gap-x-3.5 gap-y-1.5 text-[11px]"
+          >
+            <button
+              type="button"
+              onClick={() => onNavigate('mentions-legales')}
+              className="hover:text-white transition-colors cursor-pointer"
+            >
+              Mentions légales
+            </button>
+            <span aria-hidden="true">·</span>
+            <button
+              type="button"
+              onClick={() => onNavigate('confidentialite')}
+              className="hover:text-white transition-colors cursor-pointer"
+            >
+              Politique de confidentialité
+            </button>
+            <span aria-hidden="true">·</span>
+            <button
+              type="button"
+              onClick={() => onNavigate('charte-deontologique')}
+              className="hover:text-white transition-colors cursor-pointer"
+            >
+              Charte déontologique
+            </button>
+            <span aria-hidden="true">·</span>
+            <button
+              type="button"
+              onClick={() => onNavigate('cgv')}
+              className="hover:text-white transition-colors cursor-pointer"
+            >
+              Conditions générales de vente
+            </button>
+            <span aria-hidden="true">·</span>
+            <button
+              type="button"
+              onClick={() => onNavigate('contact')}
+              className="hover:text-white transition-colors cursor-pointer"
+            >
+              Contact
+            </button>
+          </nav>
         </div>
       </div>
     </footer>

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   Clock,
@@ -11,11 +11,19 @@ import {
   Play,
   Bookmark,
   BookmarkCheck,
+  ChevronLeft,
   ChevronRight,
   Lock
 } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { Article, Edition, BRAND_ASSETS, RUBRICS } from '../data/mockData';
 import { formatDateFr, calculateReadingTime, useNewsStore } from '../data/store';
+import {
+  HEADLINE_ROTATION_INTERVAL_MS,
+  getFeaturedHeadlinePool,
+  getMsUntilNextHeadlineRotation,
+  getScheduledHeadlineIndex
+} from '../data/headlineRotation';
 import { MinimalVideoPlayer } from '../components/MinimalVideoPlayer';
 import { EditorialReveal, EditorialImageFrame } from '../components/EditorialMotion';
 
@@ -38,7 +46,45 @@ export function HomeView({
   const { categories, hasArticleAccess, currentUser, guestAccess } = useNewsStore();
   const isVisitor = !currentUser && !guestAccess;
 
-  const featuredArticle = articles.find(a => a.is_featured) || articles[0];
+  const featuredPool = useMemo(() => getFeaturedHeadlinePool(articles), [articles]);
+  const [rotationSlot, setRotationSlot] = useState<number>(() =>
+    getScheduledHeadlineIndex(Date.now(), Math.max(1, getFeaturedHeadlinePool(articles).length))
+  );
+  const [manualOffset, setManualOffset] = useState<number>(0);
+
+  useEffect(() => {
+    const poolLength = featuredPool.length;
+    if (poolLength <= 1) return;
+
+    const syncSlot = () => {
+      setRotationSlot(getScheduledHeadlineIndex(Date.now(), poolLength, HEADLINE_ROTATION_INTERVAL_MS));
+      setManualOffset(0);
+    };
+
+    syncSlot();
+
+    let timeoutId: number | undefined;
+    const scheduleNext = () => {
+      const delay = getMsUntilNextHeadlineRotation(Date.now(), HEADLINE_ROTATION_INTERVAL_MS);
+      timeoutId = window.setTimeout(() => {
+        syncSlot();
+        scheduleNext();
+      }, delay + 50);
+    };
+
+    scheduleNext();
+    return () => {
+      if (timeoutId !== undefined) {
+        window.clearTimeout(timeoutId);
+      }
+    };
+  }, [featuredPool.length]);
+
+  const activeFeaturedIndex =
+    featuredPool.length > 0
+      ? ((rotationSlot + manualOffset) % featuredPool.length + featuredPool.length) % featuredPool.length
+      : 0;
+  const featuredArticle = featuredPool[activeFeaturedIndex] || articles[0];
   const mostReadArticles = [...articles].sort((a, b) => b.views - a.views).slice(0, 5);
 
   const getArticlesForCategory = (categoryName: string, slug?: string) => {
@@ -79,42 +125,79 @@ export function HomeView({
           <div className="lg:col-span-8 lg:pr-10 space-y-10">
             {featuredArticle && (
               <EditorialReveal yOffset={12}>
-                <article
-                  className="group cursor-pointer space-y-4"
-                  onClick={() => onSelectArticle(featuredArticle.id)}
-                >
-                  {/* Kicker éditorial épuré sans pillule */}
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px]">
-                    <span className="editorial-kicker text-[#277898] dark:text-[#53b4d8]">
-                      <span
-                        className="w-2 h-2 rounded-xs inline-block"
-                        style={{ backgroundColor: getRubricColor(featuredArticle.category) }}
-                      />
-                      {featuredArticle.category}
-                    </span>
-                    <span className="text-[#c8c3b8] dark:text-slate-600">·</span>
-                    <span className="font-bold uppercase tracking-[0.16em] text-red-700 dark:text-red-400">
-                      À la une
-                    </span>
-                    {featuredArticle.is_premium && (
-                      <>
-                        <span className="text-[#c8c3b8] dark:text-slate-600">·</span>
-                        <span className="inline-flex items-center gap-1 font-bold uppercase tracking-[0.14em] text-[#9e7b3b] dark:text-[#d4af6a]">
-                          <Lock className="w-3 h-3" />
-                          Abonnés
+                <AnimatePresence mode="wait">
+                  <motion.article
+                    key={featuredArticle.id}
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -6 }}
+                    transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+                    className="group cursor-pointer space-y-4"
+                    onClick={() => onSelectArticle(featuredArticle.id)}
+                  >
+                    {/* Kicker éditorial épuré sans pillule + navigation À la une */}
+                    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-[11px]">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                        <span className="editorial-kicker text-[#277898] dark:text-[#53b4d8]">
+                          <span
+                            className="w-2 h-2 rounded-xs inline-block"
+                            style={{ backgroundColor: getRubricColor(featuredArticle.category) }}
+                          />
+                          {featuredArticle.category}
                         </span>
-                      </>
-                    )}
-                    <span className="text-[#c8c3b8] dark:text-slate-600">·</span>
-                    <span className="text-[#6e747c] dark:text-slate-400">
-                      {formatDateFr(featuredArticle.published_at)}
-                    </span>
-                  </div>
+                        <span className="text-[#c8c3b8] dark:text-slate-600">·</span>
+                        <span className="font-bold uppercase tracking-[0.16em] text-red-700 dark:text-red-400">
+                          À la une
+                        </span>
+                        {featuredArticle.is_premium && (
+                          <>
+                            <span className="text-[#c8c3b8] dark:text-slate-600">·</span>
+                            <span className="inline-flex items-center gap-1 font-bold uppercase tracking-[0.14em] text-[#9e7b3b] dark:text-[#d4af6a]">
+                              <Lock className="w-3 h-3" />
+                              Abonnés
+                            </span>
+                          </>
+                        )}
+                        <span className="text-[#c8c3b8] dark:text-slate-600">·</span>
+                        <span className="text-[#6e747c] dark:text-slate-400">
+                          {formatDateFr(featuredArticle.published_at)}
+                        </span>
+                      </div>
 
-                  {/* Grand Titre Serif */}
-                  <h1 className="font-serif text-3xl sm:text-4xl md:text-[44px] font-bold text-[#111315] dark:text-[#f4f2ed] group-hover:text-[#277898] dark:group-hover:text-[#53b4d8] transition-colors leading-[1.09] tracking-[-0.015em]">
-                    {featuredArticle.title}
-                  </h1>
+                      {featuredPool.length > 1 && (
+                        <div
+                          className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#6e747c] dark:text-slate-400"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <span className="tabular-nums mr-1">
+                            {String(activeFeaturedIndex + 1).padStart(2, '0')} / {String(featuredPool.length).padStart(2, '0')}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setManualOffset(prev => prev - 1)}
+                            className="p-1 rounded-sm border border-[#e3e0d6] dark:border-[#232a38] hover:border-[#277898] hover:text-[#277898] dark:hover:text-[#53b4d8] transition-colors cursor-pointer"
+                            aria-label="Titre à la une précédent"
+                            title="Titre à la une précédent"
+                          >
+                            <ChevronLeft className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setManualOffset(prev => prev + 1)}
+                            className="p-1 rounded-sm border border-[#e3e0d6] dark:border-[#232a38] hover:border-[#277898] hover:text-[#277898] dark:hover:text-[#53b4d8] transition-colors cursor-pointer"
+                            aria-label="Titre à la une suivant"
+                            title="Titre à la une suivant"
+                          >
+                            <ChevronRight className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Grand Titre Serif */}
+                    <h1 className="font-serif text-3xl sm:text-4xl md:text-[44px] font-bold text-[#111315] dark:text-[#f4f2ed] group-hover:text-[#277898] dark:group-hover:text-[#53b4d8] transition-colors leading-[1.09] tracking-[-0.015em]">
+                      {featuredArticle.title}
+                    </h1>
 
                   {/* Chapô réservé aux membres connectés */}
                   {isVisitor ? (
@@ -133,9 +216,9 @@ export function HomeView({
                       <EditorialImageFrame
                         src={featuredArticle.image_url}
                         alt={featuredArticle.title}
-                        aspectClassName="aspect-[16/9]"
-                        imgClassName="object-cover object-center"
-                        className="border border-[#e3e0d6] dark:border-[#232a38]"
+                        aspectClassName="aspect-[16/10]"
+                        imgClassName="object-contain object-center"
+                        className="border border-[#e3e0d6] dark:border-[#232a38] bg-[#e8eaee] dark:bg-[#121722]"
                       />
                       <figcaption className="text-[11px] text-[#6e747c] dark:text-slate-400 italic flex items-center justify-between">
                         <span>Fig. — Photo Le Temps / Rédaction Abidjan</span>
@@ -193,7 +276,8 @@ export function HomeView({
                       </button>
                     </div>
                   </div>
-                </article>
+                  </motion.article>
+                </AnimatePresence>
               </EditorialReveal>
             )}
 
