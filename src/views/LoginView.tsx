@@ -23,13 +23,15 @@ interface LoginViewProps {
 }
 
 export function LoginView({ onNavigate, onPostAuth }: LoginViewProps) {
-  const { login, loginWithGoogle, addToast } = useNewsStore();
+  const { login, loginWithGoogle, sendPasswordResetLink } = useNewsStore();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
+  const [isResetting, setIsResetting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [resetNotice, setResetNotice] = useState<string | null>(null);
   const [isSuccess, setIsSuccess] = useState(false);
   const [loggedRole, setLoggedRole] = useState<'administrateur' | 'lecteur' | null>(null);
 
@@ -52,6 +54,7 @@ export function LoginView({ onNavigate, onPostAuth }: LoginViewProps) {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setResetNotice(null);
 
     if (!email.trim() || !password.trim()) {
       setError('Veuillez renseigner votre adresse e-mail et votre mot de passe.');
@@ -70,8 +73,26 @@ export function LoginView({ onNavigate, onPostAuth }: LoginViewProps) {
     finishAuthRedirect(result.user.role);
   };
 
+  const handlePasswordReset = async () => {
+    setError(null);
+    setResetNotice(null);
+    setIsResetting(true);
+    const result = await sendPasswordResetLink(email);
+    setIsResetting(false);
+
+    if (!result.ok) {
+      setError(result.error || 'Impossible d’envoyer le lien de réinitialisation.');
+      return;
+    }
+
+    setResetNotice(
+      `Un lien de réinitialisation a été envoyé à ${email.trim()}. Vérifiez votre boîte de réception (et vos courriers indésirables).`
+    );
+  };
+
   const handleGoogleSignIn = async () => {
     setError(null);
+    setResetNotice(null);
     setIsLoading(true);
     const result = await loginWithGoogle();
     setIsLoading(false);
@@ -132,8 +153,14 @@ export function LoginView({ onNavigate, onPostAuth }: LoginViewProps) {
           <div className="space-y-4">
             <form onSubmit={handleSubmit} className="space-y-4">
               {error && (
-                <div className="p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-xs font-medium text-red-700 dark:text-red-300">
+                <div className="p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-xs font-medium text-red-700 dark:text-red-300 leading-relaxed">
                   {error}
+                </div>
+              )}
+
+              {resetNotice && (
+                <div className="p-3 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-800 text-xs font-medium text-emerald-800 dark:text-emerald-200 leading-relaxed">
+                  {resetNotice}
                 </div>
               )}
 
@@ -163,12 +190,11 @@ export function LoginView({ onNavigate, onPostAuth }: LoginViewProps) {
                   </label>
                   <button
                     type="button"
-                    onClick={() =>
-                      addToast('Utilisez la connexion Google ou contactez la rédaction pour réinitialiser votre accès.', 'info')
-                    }
-                    className="text-[11px] font-semibold text-[#277898] dark:text-[#53b4d8] hover:underline cursor-pointer"
+                    disabled={isResetting || isLoading}
+                    onClick={handlePasswordReset}
+                    className="text-[11px] font-semibold text-[#277898] dark:text-[#53b4d8] hover:underline cursor-pointer disabled:opacity-50"
                   >
-                    Mot de passe oublié ?
+                    {isResetting ? 'Envoi en cours...' : 'Mot de passe oublié ?'}
                   </button>
                 </div>
                 <div className="relative">

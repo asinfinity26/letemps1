@@ -23,7 +23,9 @@ import {
   Sparkles,
   LayoutDashboard,
   Phone,
-  BookOpen
+  BookOpen,
+  Mail,
+  RefreshCw
 } from 'lucide-react';
 import { Article } from '../data/mockData';
 import { formatDateFr, formatDateTimeFr, formatAmountWithCurrency, useNewsStore } from '../data/store';
@@ -58,6 +60,8 @@ export function AccountView({ onSelectArticle, onNavigate }: AccountViewProps) {
   const {
     currentUser,
     guestAccess,
+    isFirebaseAuthUser,
+    isEmailVerified,
     articles,
     bookmarks,
     history,
@@ -65,10 +69,14 @@ export function AccountView({ onSelectArticle, onNavigate }: AccountViewProps) {
     toggleBookmark,
     logout,
     logoutGuest,
-    deleteAccount
+    deleteAccount,
+    resendAccountVerification,
+    refreshEmailVerificationStatus
   } = useNewsStore();
 
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [isSendingVerification, setIsSendingVerification] = useState(false);
+  const [isCheckingVerification, setIsCheckingVerification] = useState(false);
 
   const bookmarkedArticles = articles.filter(a => bookmarks.includes(a.id) && a.status === 'published');
   const historyArticles = history
@@ -326,6 +334,48 @@ export function AccountView({ onSelectArticle, onNavigate }: AccountViewProps) {
         )
       ) : (
         <>
+          {/* Bandeau de vérification d'adresse e-mail pour les comptes créés par e-mail/mot de passe */}
+          {isFirebaseAuthUser && !isEmailVerified && (
+            <div className="p-4 sm:p-5 bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 border-l-4 border-l-amber-600 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <h3 className="font-serif text-base font-bold text-amber-950 dark:text-amber-100 flex items-center gap-2">
+                  <Mail className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
+                  <span>Confirmez votre adresse e-mail</span>
+                </h3>
+                <p className="text-xs text-amber-900 dark:text-amber-200/90 leading-relaxed max-w-2xl">
+                  Un lien de confirmation a été envoyé à <strong>{currentUser.email}</strong>. Cliquez dessus pour sécuriser votre compte et activer la synchronisation cloud de votre profil et de vos abonnements.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={isCheckingVerification}
+                  onClick={async () => {
+                    setIsCheckingVerification(true);
+                    await refreshEmailVerificationStatus();
+                    setIsCheckingVerification(false);
+                  }}
+                  className="px-3.5 py-2 rounded-sm bg-amber-700 hover:bg-amber-800 text-white text-[11px] font-bold uppercase tracking-[0.12em] transition-colors cursor-pointer inline-flex items-center gap-1.5 disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isCheckingVerification ? 'animate-spin' : ''}`} />
+                  <span>J’ai vérifié mon e-mail</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isSendingVerification}
+                  onClick={async () => {
+                    setIsSendingVerification(true);
+                    await resendAccountVerification();
+                    setIsSendingVerification(false);
+                  }}
+                  className="px-3.5 py-2 rounded-sm border border-amber-400 dark:border-amber-700 bg-white dark:bg-[#121722] hover:border-amber-600 text-amber-900 dark:text-amber-200 text-[11px] font-bold uppercase tracking-[0.12em] transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {isSendingVerification ? 'Envoi...' : 'Renvoyer le lien'}
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Profil & Abonnement */}
           <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
             <div className="md:col-span-5 p-6 bg-white dark:bg-[#121722] border border-[#e3e0d6] dark:border-[#232a38] space-y-5">

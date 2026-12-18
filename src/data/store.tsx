@@ -47,7 +47,20 @@ import {
   isEuroProvider,
   formatAmountWithCurrency
 } from './currency';
-import { auth, signInWithGoogle, logOutFirebase } from '../lib/firebase';
+import {
+  auth,
+  signInWithGoogle,
+  signInWithEmail,
+  registerWithEmail,
+  resendVerificationEmail,
+  refreshFirebaseUser,
+  requestPasswordReset,
+  deleteCurrentFirebaseUser,
+  logOutFirebase,
+  onAuthStateChanged,
+  type FirebaseUser
+} from '../lib/firebase';
+import { formatFirebaseAuthError, isOwnerAdminEmail } from '../lib/authErrors';
 import {
   type CloudCatalogSeedSummary,
   deleteAdminArticleInFirestore,
@@ -55,9 +68,11 @@ import {
   deleteAdminContactMessageInFirestore,
   deleteAdminJournalistInFirestore,
   deleteAdminMediaInFirestore,
+  deleteAuthenticatedUserProfileFromFirestore,
   deleteCommentInFirestore,
   fetchAdminWorkspaceFromFirestore,
   fetchPublicCatalogFromFirestore,
+  fetchUserProfileAndTransactionsFromFirestore,
   recordAdminActivityInFirestore,
   recordAuthenticatedPaymentInFirestore,
   seedCatalogToFirestore,
@@ -85,6 +100,7 @@ const SESSION_KEYS = {
   CURRENT_USER_ID: 'letemps_proto_v1_current_user_id',
   SESSION_TOKEN: 'letemps_proto_v1_session_token',
   GUEST_TOKEN: 'letemps_proto_v1_guest_token',
+  GUEST_ACCESS: 'letemps_proto_v1_guest_access',
   BOOKMARKS: 'letemps_proto_v1_bookmarks',
   HISTORY: 'letemps_proto_v1_history'
 } as const;
@@ -111,6 +127,72 @@ function writeSessionStorage<T>(key: string, value: T): void {
   }
 }
 
+async function tryFetchJson<T = Record<string, unknown>>(
+  url: string,
+  init?: RequestInit
+): Promise<{ ok: boolean; status: number; data: T } | null> {
+  try {
+    const res = await fetch(url, init);
+    const contentType = res.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) {
+      return null;
+    }
+    const data = (await res.json()) as T;
+    return { ok: res.ok, status: res.status, data };
+  } catch {
+    return null;
+  }
+}
+
+function buildUserFromFirebase(
+  fbUser: FirebaseUser,
+  cloudUser?: UserAccount | null,
+  overrides?: { firstName?: string; lastName?: string }
+): UserAccount {
+  const email = (fbUser.email || cloudUser?.email || '').trim().toLowerCase();
+  const displayName = (fbUser.displayName || cloudUser?.name || '').trim();
+  const nameParts = displayName ? displayName.split(/\s+/) : [];
+
+  const firstName =
+    overrides?.firstName?.trim() ||
+    cloudUser?.firstName ||
+    nameParts[0] ||
+    (email ? email.split('@')[0] : 'Lecteur');
+  const lastName =
+    overrides?.lastName?.trim() ||
+    cloudUser?.lastName ||
+    (nameParts.length > 1 ? nameParts.slice(1).join(' ') : '');
+  const fullName = `${firstName} ${lastName}`.trim() || displayName || email || 'Lecteur Le Temps';
+
+  const isVerifiedOwner = Boolean(fbUser.emailVerified) && isOwnerAdminEmail(email);
+  const role: 'administrateur' | 'lecteur' =
+    isVerifiedOwner || (Boolean(fbUser.emailVerified) && cloudUser?.role === 'administrateur')
+      ? 'administrateur'
+      : 'lecteur';
+
+  return {
+    id: fbUser.uid,
+    uid: fbUser.uid,
+    firstName,
+    lastName,
+    name: fullName,
+    email,
+    password: '',
+    role,
+    subscriptionStatus: cloudUser?.subscriptionStatus || 'none',
+    planId: cloudUser?.planId,
+    planName: cloudUser?.planName,
+    startDate: cloudUser?.startDate,
+    endDate: cloudUser?.endDate,
+    paymentMethod: cloudUser?.paymentMethod,
+    phone: cloudUser?.phone,
+    purchasedArticleIds: cloudUser?.purchasedArticleIds ?? [],
+    bookmarks: cloudUser?.bookmarks ?? [],
+    history: cloudUser?.history ?? [],
+    createdAt: cloudUser?.createdAt || fbUser.metadata.creationTime || new Date().toISOString()
+  };
+}
+
 export interface PaymentSimulationResult {
   ok: boolean;
   transaction: Transaction;
@@ -128,6 +210,8 @@ interface NewsStoreContextValue {
   guestAccess: GuestAccess | null;
   currentRole: UserRole;
   isLoadingStore: boolean;
+  isFirebaseAuthUser: boolean;
+  isEmailVerified: boolean;
   journalists: Journalist[];
   categories: CategoryItem[];
   media: MediaItem[];
@@ -154,6 +238,9 @@ interface NewsStoreContextValue {
     email: string;
     password: string;
   }) => Promise<{ ok: boolean; user?: UserAccount; error?: string }>;
+  sendPasswordResetLink: (email: string) => Promise<{ ok: boolean; error?: string }>;
+  resendAccountVerification: () => Promise<{ ok: boolean; error?: string }>;
+  refreshEmailVerificationStatus: () => Promise<{ ok: boolean; verified: boolean; error?: string }>;
   activateGuestAccess: (payload: {
     pseudo: string;
     phone: string;
@@ -273,8 +360,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [guestToken, setGuestToken] = useState<string | null>(() =>
     readSessionStorage<string | null>(SESSION_KEYS.GUEST_TOKEN, null)
   );
-  const [guestAccess, setGuestAccess] = useState<GuestAccess | null>(null);
+  const [guestAccess, setGuestAccess] = useState<GuestAccess | null>(() =>
+    readSessionStorage<GuestAccess | null>(SESSION_KEYS.GUEST_ACCESS, null)
+  );
   const [isLoadingStore, setIsLoadingStore] = useState<boolean>(true);
+  const [isFirebaseAuthUser, setIsFirebaseAuthUser] = useState<boolean>(false);
+  const [isEmailVerified, setIsEmailVerified] = useState<boolean>(true);
   const [facebookSyncConfig, setFacebookSyncConfig] = useState<FacebookSyncConfig | null>(null);
   const [metaGraphConfigured, setMetaGraphConfigured] = useState<boolean>(false);
   const [isSyncingFacebook, setIsSyncingFacebook] = useState<boolean>(false);
@@ -299,6 +390,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => writeSessionStorage(SESSION_KEYS.CURRENT_USER_ID, currentUserId), [currentUserId]);
   useEffect(() => writeSessionStorage(SESSION_KEYS.SESSION_TOKEN, sessionToken), [sessionToken]);
   useEffect(() => writeSessionStorage(SESSION_KEYS.GUEST_TOKEN, guestToken), [guestToken]);
+  useEffect(() => writeSessionStorage(SESSION_KEYS.GUEST_ACCESS, guestAccess), [guestAccess]);
   useEffect(() => writeSessionStorage(SESSION_KEYS.BOOKMARKS, localBookmarks), [localBookmarks]);
   useEffect(() => writeSessionStorage(SESSION_KEYS.HISTORY, localHistory), [localHistory]);
 
@@ -306,23 +398,38 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     try {
       const effectiveToken = tokenOverride !== undefined ? tokenOverride : guestToken;
       const qs = effectiveToken ? `?guestToken=${encodeURIComponent(effectiveToken)}` : '';
-      const res = await fetch(`/api/bootstrap${qs}`);
-      if (!res.ok) throw new Error('Bootstrap HTTP error');
-      const data = await res.json();
-      if (Array.isArray(data.articles)) setArticles(data.articles);
-      if (Array.isArray(data.users)) setUsers(data.users);
-      if (Array.isArray(data.journalists)) setJournalists(data.journalists);
-      if (Array.isArray(data.categories)) setCategories(data.categories);
-      if (Array.isArray(data.media)) setMedia(data.media);
-      if (Array.isArray(data.comments)) setComments(data.comments);
-      if (Array.isArray(data.offers)) setOffers(data.offers.map(normalizeOfferCopy));
-      if (Array.isArray(data.transactions)) setTransactions(data.transactions);
-      if (Array.isArray(data.activities)) setActivities(data.activities);
-      if ('guestAccess' in data) {
-        setGuestAccess(data.guestAccess || null);
+      const apiResult = await tryFetchJson<Record<string, unknown>>(`/api/bootstrap${qs}`);
+      if (apiResult?.ok && apiResult.data) {
+        const data = apiResult.data;
+        if (Array.isArray(data.articles)) setArticles(data.articles as Article[]);
+        if (Array.isArray(data.users)) {
+          setUsers(prev => {
+            const map = new Map(prev.map(u => [u.id, u]));
+            (data.users as UserAccount[]).forEach(u => map.set(u.id, u));
+            return Array.from(map.values());
+          });
+        }
+        if (Array.isArray(data.journalists)) setJournalists(data.journalists as Journalist[]);
+        if (Array.isArray(data.categories)) setCategories(data.categories as CategoryItem[]);
+        if (Array.isArray(data.media)) setMedia(data.media as MediaItem[]);
+        if (Array.isArray(data.comments)) setComments(data.comments as CommentItem[]);
+        if (Array.isArray(data.offers)) {
+          setOffers((data.offers as SubscriptionOffer[]).map(normalizeOfferCopy));
+        }
+        if (Array.isArray(data.transactions)) {
+          setTransactions(prev => {
+            const map = new Map(prev.map(t => [t.id, t]));
+            (data.transactions as Transaction[]).forEach(t => map.set(t.id, t));
+            return Array.from(map.values());
+          });
+        }
+        if (Array.isArray(data.activities)) setActivities(data.activities as TeamActivity[]);
+        if ('guestAccess' in data && data.guestAccess) {
+          setGuestAccess(data.guestAccess as GuestAccess);
+        }
       }
 
-      // Merge any live public editorial updates stored in Firestore
+      // Always merge live public editorial catalog stored in Firestore (works on Netlify static hosting)
       const cloudCatalog = await fetchPublicCatalogFromFirestore();
       if (cloudCatalog.articles.length > 0) {
         setArticles(prev => {
@@ -362,7 +469,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         });
       }
     } catch (err) {
-      console.error('Failed to hydrate store from API:', err);
+      console.error('Failed to hydrate public catalog:', err);
     } finally {
       setIsLoadingStore(false);
     }
@@ -371,6 +478,62 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     void hydrateFromBackend();
   }, [hydrateFromBackend]);
+
+  // Automatically restore & synchronize Firebase Auth sessions across reloads (Google + Email/Password)
+  useEffect(() => {
+    let active = true;
+    const unsubscribe = onAuthStateChanged(auth, async fbUser => {
+      if (!active) return;
+      if (!fbUser) {
+        setIsFirebaseAuthUser(false);
+        setIsEmailVerified(true);
+        return;
+      }
+
+      setIsFirebaseAuthUser(true);
+      setIsEmailVerified(Boolean(fbUser.emailVerified));
+
+      try {
+        const { user: cloudUser, transactions: cloudTxs } =
+          await fetchUserProfileAndTransactionsFromFirestore();
+        if (!active) return;
+
+        const mergedUser = buildUserFromFirebase(fbUser, cloudUser);
+        setUsers(prev => {
+          const exists = prev.some(u => u.id === mergedUser.id);
+          return exists
+            ? prev.map(u => (u.id === mergedUser.id ? { ...u, ...mergedUser } : u))
+            : [mergedUser, ...prev];
+        });
+        setCurrentUserId(mergedUser.id);
+
+        if (cloudTxs.length > 0) {
+          setTransactions(prev => {
+            const map = new Map(prev.map(t => [t.id, t]));
+            cloudTxs.forEach(t => map.set(t.id, t));
+            return Array.from(map.values()).sort((a, b) => b.date.localeCompare(a.date));
+          });
+        }
+
+        if (fbUser.emailVerified) {
+          void syncAuthenticatedUserProfileToFirestore(mergedUser);
+        }
+      } catch {
+        if (!active) return;
+        const fallbackUser = buildUserFromFirebase(fbUser, null);
+        setUsers(prev => {
+          const exists = prev.some(u => u.id === fallbackUser.id);
+          return exists ? prev : [fallbackUser, ...prev];
+        });
+        setCurrentUserId(fallbackUser.id);
+      }
+    });
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, []);
 
   const currentUser = useMemo(
     () => (currentUserId ? users.find(u => u.id === currentUserId) || null : null),
@@ -441,84 +604,175 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [currentUser, guestAccess, currentRole]
   );
 
-  // Auth
+  // Auth (100% Firebase Auth client-side + optional Express mirror when running full-stack)
   const login = useCallback(
     async (email: string, password: string) => {
+      const hostname = typeof window !== 'undefined' ? window.location.hostname : undefined;
       try {
-        const res = await fetch('/api/auth/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, password })
-        });
-        const data = await res.json();
-        if (!res.ok || !data.ok || !data.user) {
-          return {
-            ok: false,
-            error: data.error || 'Identifiants incorrects. Vérifiez votre e-mail et votre mot de passe.'
-          };
-        }
-        const loggedUser: UserAccount = data.user;
+        const credential = await signInWithEmail(email, password);
+        const fbUser = credential.user;
+        const { user: cloudUser, transactions: cloudTxs } =
+          await fetchUserProfileAndTransactionsFromFirestore();
+        const loggedUser = buildUserFromFirebase(fbUser, cloudUser);
+
         setUsers(prev => {
           const exists = prev.some(u => u.id === loggedUser.id);
-          return exists ? prev.map(u => (u.id === loggedUser.id ? loggedUser : u)) : [loggedUser, ...prev];
+          return exists
+            ? prev.map(u => (u.id === loggedUser.id ? loggedUser : u))
+            : [loggedUser, ...prev];
         });
-        setCurrentUserId(loggedUser.id);
-        if (typeof data.sessionToken === 'string') {
-          setSessionToken(data.sessionToken);
+        if (cloudTxs.length > 0) {
+          setTransactions(prev => {
+            const map = new Map(prev.map(t => [t.id, t]));
+            cloudTxs.forEach(t => map.set(t.id, t));
+            return Array.from(map.values()).sort((a, b) => b.date.localeCompare(a.date));
+          });
         }
+        setCurrentUserId(loggedUser.id);
+        setIsFirebaseAuthUser(true);
+        setIsEmailVerified(Boolean(fbUser.emailVerified));
+
+        if (fbUser.emailVerified) {
+          void syncAuthenticatedUserProfileToFirestore(loggedUser);
+        }
+
+        // Optional silent sync with local Express dev backend if available
+        try {
+          const idToken = await fbUser.getIdToken();
+          const apiRes = await tryFetchJson<{ sessionToken?: string }>('/api/auth/google', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${idToken}`
+            }
+          });
+          if (apiRes?.ok && typeof apiRes.data?.sessionToken === 'string') {
+            setSessionToken(apiRes.data.sessionToken);
+          }
+        } catch {
+          // Static Netlify deployment: no Express API required
+        }
+
         addToast(
           `Bienvenue, ${loggedUser.name} (${loggedUser.role === 'administrateur' ? 'Administrateur' : 'Lecteur'})`,
           'success'
         );
         return { ok: true, user: loggedUser };
-      } catch {
-        return { ok: false, error: 'Impossible de contacter le serveur d’authentification.' };
+      } catch (fbErr: unknown) {
+        // Fallback to local Express API only when running with a live JSON server
+        const apiRes = await tryFetchJson<{
+          ok?: boolean;
+          user?: UserAccount;
+          sessionToken?: string;
+          error?: string;
+        }>('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password })
+        });
+        if (apiRes?.ok && apiRes.data?.ok && apiRes.data.user) {
+          const loggedUser = apiRes.data.user;
+          setUsers(prev => {
+            const exists = prev.some(u => u.id === loggedUser.id);
+            return exists
+              ? prev.map(u => (u.id === loggedUser.id ? loggedUser : u))
+              : [loggedUser, ...prev];
+          });
+          setCurrentUserId(loggedUser.id);
+          setIsFirebaseAuthUser(false);
+          setIsEmailVerified(true);
+          if (typeof apiRes.data.sessionToken === 'string') {
+            setSessionToken(apiRes.data.sessionToken);
+          }
+          addToast(
+            `Bienvenue, ${loggedUser.name} (${loggedUser.role === 'administrateur' ? 'Administrateur' : 'Lecteur'})`,
+            'success'
+          );
+          return { ok: true, user: loggedUser };
+        }
+
+        return {
+          ok: false,
+          error: formatFirebaseAuthError(fbErr, hostname)
+        };
       }
     },
     [addToast]
   );
 
   const loginWithGoogle = useCallback(async () => {
+    const hostname = typeof window !== 'undefined' ? window.location.hostname : undefined;
     try {
       const credential = await signInWithGoogle();
-      const idToken = await credential.user.getIdToken();
-      const res = await fetch('/api/auth/google', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${idToken}`
+      const fbUser = credential.user;
+      const { user: cloudUser, transactions: cloudTxs } =
+        await fetchUserProfileAndTransactionsFromFirestore();
+      let syncedUser = buildUserFromFirebase(fbUser, cloudUser);
+
+      // Optional silent sync with local Express dev backend (skipped seamlessly on Netlify)
+      try {
+        const idToken = await fbUser.getIdToken();
+        const apiRes = await tryFetchJson<{
+          ok?: boolean;
+          user?: UserAccount;
+          activity?: TeamActivity;
+          sessionToken?: string;
+        }>('/api/auth/google', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${idToken}`
+          }
+        });
+        if (apiRes?.ok && apiRes.data?.ok) {
+          if (typeof apiRes.data.sessionToken === 'string') {
+            setSessionToken(apiRes.data.sessionToken);
+          }
+          if (apiRes.data.activity) {
+            setActivities(prev => [apiRes.data.activity!, ...prev].slice(0, 30));
+          }
+          if (apiRes.data.user) {
+            syncedUser = {
+              ...apiRes.data.user,
+              ...syncedUser,
+              subscriptionStatus:
+                syncedUser.subscriptionStatus !== 'none'
+                  ? syncedUser.subscriptionStatus
+                  : apiRes.data.user.subscriptionStatus
+            };
+          }
         }
-      });
-      const data = await res.json();
-      if (!res.ok || !data.ok || !data.user) {
-        return {
-          ok: false,
-          error: data.error || 'Connexion Google refusée par le serveur.'
-        };
+      } catch {
+        // Static Netlify deployment: Firebase Auth + Firestore handles everything directly
       }
-      const syncedUser: UserAccount = data.user;
+
       setUsers(prev => {
         const exists = prev.some(u => u.id === syncedUser.id);
-        return exists ? prev.map(u => (u.id === syncedUser.id ? syncedUser : u)) : [syncedUser, ...prev];
+        return exists
+          ? prev.map(u => (u.id === syncedUser.id ? syncedUser : u))
+          : [syncedUser, ...prev];
       });
-      if (data.activity) {
-        setActivities(prev => [data.activity, ...prev].slice(0, 30));
+      if (cloudTxs.length > 0) {
+        setTransactions(prev => {
+          const map = new Map(prev.map(t => [t.id, t]));
+          cloudTxs.forEach(t => map.set(t.id, t));
+          return Array.from(map.values()).sort((a, b) => b.date.localeCompare(a.date));
+        });
       }
       setCurrentUserId(syncedUser.id);
-      if (typeof data.sessionToken === 'string') {
-        setSessionToken(data.sessionToken);
+      setIsFirebaseAuthUser(true);
+      setIsEmailVerified(Boolean(fbUser.emailVerified));
+
+      if (fbUser.emailVerified) {
+        void syncAuthenticatedUserProfileToFirestore(syncedUser);
       }
-      void syncAuthenticatedUserProfileToFirestore(syncedUser);
+
       addToast(`Bienvenue, ${syncedUser.name} (Compte Google)`, 'success');
       return { ok: true, user: syncedUser };
     } catch (err: unknown) {
-      const code = (err as { code?: string })?.code;
-      if (code === 'auth/popup-closed-by-user') {
-        return { ok: false, error: 'Fenêtre de connexion Google fermée avant validation.' };
-      }
       return {
         ok: false,
-        error: 'Connexion Google impossible dans cet environnement. Utilisez votre e-mail et mot de passe.'
+        error: formatFirebaseAuthError(err, hostname)
       };
     }
   }, [addToast]);
@@ -535,67 +789,220 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       email: string;
       password: string;
     }) => {
+      const hostname = typeof window !== 'undefined' ? window.location.hostname : undefined;
       try {
-        const res = await fetch('/api/auth/register', {
+        const fullName = `${firstName.trim()} ${lastName.trim()}`.trim();
+        const credential = await registerWithEmail(email, password, fullName);
+        const fbUser = credential.user;
+        const newUser = buildUserFromFirebase(fbUser, null, {
+          firstName: firstName.trim(),
+          lastName: lastName.trim()
+        });
+
+        setUsers(prev => {
+          const exists = prev.some(u => u.id === newUser.id);
+          return exists
+            ? prev.map(u => (u.id === newUser.id ? newUser : u))
+            : [newUser, ...prev];
+        });
+        setCurrentUserId(newUser.id);
+        setIsFirebaseAuthUser(true);
+        setIsEmailVerified(Boolean(fbUser.emailVerified));
+
+        // Optional silent mirror to Express dev backend
+        void tryFetchJson<{ activity?: TeamActivity; sessionToken?: string }>('/api/auth/register', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ firstName, lastName, email, password })
+        }).then(apiRes => {
+          if (apiRes?.ok && apiRes.data) {
+            if (apiRes.data.activity) {
+              setActivities(prev => [apiRes.data.activity!, ...prev].slice(0, 30));
+            }
+            if (typeof apiRes.data.sessionToken === 'string') {
+              setSessionToken(apiRes.data.sessionToken);
+            }
+          }
         });
-        const data = await res.json();
-        if (!res.ok || !data.ok || !data.user) {
-          return {
-            ok: false,
-            error: data.error || 'Impossible de créer le compte lecteur.'
-          };
-        }
-        const newUser: UserAccount = data.user;
-        setUsers(prev => [newUser, ...prev]);
-        if (data.activity) {
-          setActivities(prev => [data.activity, ...prev].slice(0, 30));
-        }
-        setCurrentUserId(newUser.id);
-        if (typeof data.sessionToken === 'string') {
-          setSessionToken(data.sessionToken);
-        }
-        addToast('Compte lecteur créé avec succès !', 'success');
+
+        addToast(
+          'Compte créé ! Un e-mail de vérification vient de vous être envoyé.',
+          'success'
+        );
         return { ok: true, user: newUser };
-      } catch {
-        return { ok: false, error: 'Erreur réseau lors de la création du compte.' };
+      } catch (err: unknown) {
+        const code = (err as { code?: string })?.code;
+        if (code === 'auth/operation-not-allowed') {
+          const apiRes = await tryFetchJson<{
+            ok?: boolean;
+            user?: UserAccount;
+            activity?: TeamActivity;
+            sessionToken?: string;
+            error?: string;
+          }>('/api/auth/register', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ firstName, lastName, email, password })
+          });
+          if (apiRes?.ok && apiRes.data?.ok && apiRes.data.user) {
+            const newUser = apiRes.data.user;
+            setUsers(prev => [newUser, ...prev]);
+            if (apiRes.data.activity) {
+              setActivities(prev => [apiRes.data.activity!, ...prev].slice(0, 30));
+            }
+            setCurrentUserId(newUser.id);
+            setIsFirebaseAuthUser(false);
+            setIsEmailVerified(true);
+            if (typeof apiRes.data.sessionToken === 'string') {
+              setSessionToken(apiRes.data.sessionToken);
+            }
+            addToast('Compte lecteur créé avec succès !', 'success');
+            return { ok: true, user: newUser };
+          }
+        }
+        return {
+          ok: false,
+          error: formatFirebaseAuthError(err, hostname)
+        };
       }
     },
     [addToast]
   );
 
-  // Guest Access (Sans compte : Pseudo + Téléphone)
+  const sendPasswordResetLink = useCallback(
+    async (email: string) => {
+      const cleaned = email.trim();
+      if (!cleaned || !cleaned.includes('@')) {
+        return {
+          ok: false,
+          error: 'Saisissez d’abord votre adresse e-mail ci-dessus pour recevoir le lien de réinitialisation.'
+        };
+      }
+      try {
+        await requestPasswordReset(cleaned);
+        addToast(`Un lien de réinitialisation a été envoyé à ${cleaned}.`, 'success');
+        return { ok: true };
+      } catch (err: unknown) {
+        const hostname = typeof window !== 'undefined' ? window.location.hostname : undefined;
+        return { ok: false, error: formatFirebaseAuthError(err, hostname) };
+      }
+    },
+    [addToast]
+  );
+
+  const resendAccountVerification = useCallback(async () => {
+    try {
+      await resendVerificationEmail();
+      addToast('E-mail de vérification renvoyé ! Pensez à vérifier vos courriers indésirables.', 'success');
+      return { ok: true };
+    } catch (err: unknown) {
+      const hostname = typeof window !== 'undefined' ? window.location.hostname : undefined;
+      const msg = formatFirebaseAuthError(err, hostname);
+      addToast(msg, 'error');
+      return { ok: false, error: msg };
+    }
+  }, [addToast]);
+
+  const refreshEmailVerificationStatus = useCallback(async () => {
+    try {
+      const refreshed = await refreshFirebaseUser();
+      if (!refreshed) {
+        return { ok: false, verified: false, error: 'Aucun compte connecté.' };
+      }
+      const verified = Boolean(refreshed.emailVerified);
+      setIsEmailVerified(verified);
+
+      if (verified) {
+        const { user: cloudUser, transactions: cloudTxs } =
+          await fetchUserProfileAndTransactionsFromFirestore();
+        const updatedUser = buildUserFromFirebase(refreshed, cloudUser);
+        setUsers(prev => {
+          const exists = prev.some(u => u.id === updatedUser.id);
+          return exists
+            ? prev.map(u => (u.id === updatedUser.id ? updatedUser : u))
+            : [updatedUser, ...prev];
+        });
+        if (cloudTxs.length > 0) {
+          setTransactions(prev => {
+            const map = new Map(prev.map(t => [t.id, t]));
+            cloudTxs.forEach(t => map.set(t.id, t));
+            return Array.from(map.values()).sort((a, b) => b.date.localeCompare(a.date));
+          });
+        }
+        setCurrentUserId(updatedUser.id);
+        void syncAuthenticatedUserProfileToFirestore(updatedUser);
+        addToast('Adresse e-mail confirmée ! Votre compte est désormais synchronisé.', 'success');
+      } else {
+        addToast('Votre adresse e-mail n’est pas encore confirmée. Cliquez sur le lien reçu par e-mail.', 'info');
+      }
+      return { ok: true, verified };
+    } catch (err: unknown) {
+      const hostname = typeof window !== 'undefined' ? window.location.hostname : undefined;
+      const msg = formatFirebaseAuthError(err, hostname);
+      addToast(msg, 'error');
+      return { ok: false, verified: false, error: msg };
+    }
+  }, [addToast]);
+
+  // Guest Access (Sans compte : Pseudo + Téléphone — autonome sur Netlify)
   const activateGuestAccess = useCallback(
     async ({ pseudo, phone }: { pseudo: string; phone: string }) => {
-      try {
-        const res = await fetch('/api/guest/activate', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            pseudo: pseudo.trim(),
-            phone: phone.trim(),
-            guestToken: guestToken || undefined
-          })
-        });
-        const data = await res.json();
-        if (!res.ok || !data.ok || !data.guestAccess) {
+      const cleanPseudo = pseudo.trim();
+      const cleanPhone = phone.trim();
+      if (cleanPseudo.length < 2 || cleanPhone.length < 6) {
+        return {
+          ok: false,
+          error: 'Veuillez saisir un pseudo (2 caractères min.) et un numéro de téléphone valide.'
+        };
+      }
+
+      const apiRes = await tryFetchJson<{
+        ok?: boolean;
+        guestAccess?: GuestAccess;
+        error?: string;
+      }>('/api/guest/activate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          pseudo: cleanPseudo,
+          phone: cleanPhone,
+          guestToken: guestToken || undefined
+        })
+      });
+
+      if (apiRes) {
+        if (!apiRes.ok || !apiRes.data?.ok || !apiRes.data.guestAccess) {
           return {
             ok: false,
-            error: data.error || 'Impossible d’activer l’accès invité.'
+            error: apiRes.data?.error || 'Impossible d’activer l’accès invité.'
           };
         }
-        const guest: GuestAccess = data.guestAccess;
+        const guest = apiRes.data.guestAccess;
         setGuestToken(guest.guestToken);
         setGuestAccess(guest);
         addToast(`Accès invité activé pour ${guest.pseudo} !`, 'success');
         return { ok: true, guestAccess: guest };
-      } catch {
-        return { ok: false, error: 'Erreur réseau lors de l’activation de l’accès invité.' };
       }
+
+      // Autonomous local guest session (Netlify static hosting)
+      const localToken =
+        guestToken || `gst_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      const nowIso = new Date().toISOString();
+      const localGuest: GuestAccess = {
+        id: guestAccess?.id || `guest_${Date.now()}`,
+        guestToken: localToken,
+        pseudo: cleanPseudo,
+        phone: cleanPhone,
+        purchasedArticleIds: guestAccess?.purchasedArticleIds ?? [],
+        createdAt: guestAccess?.createdAt || nowIso,
+        updatedAt: nowIso
+      };
+      setGuestToken(localToken);
+      setGuestAccess(localGuest);
+      addToast(`Accès invité activé pour ${localGuest.pseudo} !`, 'success');
+      return { ok: true, guestAccess: localGuest };
     },
-    [guestToken, addToast]
+    [guestToken, guestAccess, addToast]
   );
 
   const logoutGuest = useCallback(() => {
@@ -607,6 +1014,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const logout = useCallback(() => {
     setCurrentUserId(null);
     setSessionToken(null);
+    setIsFirebaseAuthUser(false);
+    setIsEmailVerified(true);
     setFacebookSyncConfig(null);
     void logOutFirebase().catch(() => {});
     addToast('Vous êtes maintenant déconnecté.', 'info');
@@ -619,10 +1028,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const hadActiveSub = currentUser.subscriptionStatus === 'active';
 
     try {
-      const res = await fetch(`/api/auth/account/${encodeURIComponent(targetId)}`, {
-        method: 'DELETE'
-      });
-      const data = await res.json();
+      const apiRes = await tryFetchJson<{ activity?: TeamActivity }>(
+        `/api/auth/account/${encodeURIComponent(targetId)}`,
+        { method: 'DELETE' }
+      );
+      await deleteAuthenticatedUserProfileFromFirestore();
+      await deleteCurrentFirebaseUser().catch(() => logOutFirebase().catch(() => {}));
 
       setUsers(prev => prev.filter(u => u.id !== targetId));
       setTransactions(prev =>
@@ -630,13 +1041,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       );
       setLocalBookmarks([]);
       setLocalHistory([]);
-      if (data.activity) {
-        setActivities(prev => [data.activity, ...prev].slice(0, 30));
+      if (apiRes?.ok && apiRes.data?.activity) {
+        setActivities(prev => [apiRes.data.activity!, ...prev].slice(0, 30));
       }
       setCurrentUserId(null);
       setSessionToken(null);
+      setIsFirebaseAuthUser(false);
+      setIsEmailVerified(true);
       setFacebookSyncConfig(null);
-      void logOutFirebase().catch(() => {});
 
       addToast(
         hadActiveSub
@@ -706,23 +1118,21 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         published_at: new Date().toISOString()
       };
       setArticles(prev => [article, ...prev]);
+      void syncAdminArticleToFirestore(article);
 
-      void fetch('/api/articles', {
+      void tryFetchJson<{ article?: Article; activity?: TeamActivity }>('/api/articles', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...newArticle, actor: currentUser?.name || 'Rédaction' })
-      })
-        .then(r => r.json())
-        .then(data => {
-          if (data?.article) {
-            setArticles(prev => prev.map(a => (a.id === tempId ? data.article : a)));
-            void syncAdminArticleToFirestore(data.article);
-          }
-          if (data?.activity) {
-            setActivities(prev => [data.activity, ...prev].slice(0, 30));
-          }
-        })
-        .catch(() => {});
+      }).then(apiRes => {
+        if (apiRes?.ok && apiRes.data?.article) {
+          setArticles(prev => prev.map(a => (a.id === tempId ? apiRes.data.article! : a)));
+          void syncAdminArticleToFirestore(apiRes.data.article);
+        }
+        if (apiRes?.ok && apiRes.data?.activity) {
+          setActivities(prev => [apiRes.data.activity!, ...prev].slice(0, 30));
+        }
+      });
 
       addToast('Article enregistré avec succès.', 'success');
       return article;
@@ -809,19 +1219,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       };
       setJournalists(prev => [j, ...prev]);
       pushActivity('a ajouté le journaliste', j.name, 'journalist');
-      void fetch('/api/journalists', {
+      void syncAdminJournalistToFirestore(j);
+
+      void tryFetchJson<{ journalist?: Journalist }>('/api/journalists', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data)
-      })
-        .then(r => r.json())
-        .then(res => {
-          if (res?.journalist) {
-            setJournalists(prev => prev.map(item => (item.id === tempId ? res.journalist : item)));
-            void syncAdminJournalistToFirestore(res.journalist);
-          }
-        })
-        .catch(() => {});
+      }).then(apiRes => {
+        if (apiRes?.ok && apiRes.data?.journalist) {
+          setJournalists(prev =>
+            prev.map(item => (item.id === tempId ? apiRes.data.journalist! : item))
+          );
+          void syncAdminJournalistToFirestore(apiRes.data.journalist);
+        }
+      });
       addToast(`Journaliste ${j.name} ajouté à l’équipe.`, 'success');
       return j;
     },
@@ -1142,27 +1553,27 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setOffers(prev =>
         prev.map(o => {
           if (o.id !== id) return o;
-          const next = { ...o, ...patch };
+          const next = normalizeOfferCopy({ ...o, ...patch });
           pushActivity('a modifié l’offre', next.name, 'offer');
+          void syncAdminOfferToFirestore(next);
           return next;
         })
       );
-      void fetch(`/api/offers/${encodeURIComponent(id)}`, {
+      void tryFetchJson<{ offer?: SubscriptionOffer }>(`/api/offers/${encodeURIComponent(id)}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(patch)
-      })
-        .then(r => r.json())
-        .then(data => {
-          if (data?.offer) void syncAdminOfferToFirestore(data.offer);
-        })
-        .catch(() => {});
+      }).then(apiRes => {
+        if (apiRes?.ok && apiRes.data?.offer) {
+          void syncAdminOfferToFirestore(apiRes.data.offer);
+        }
+      });
       addToast('Offre d’abonnement mise à jour.', 'success');
     },
     [pushActivity, addToast]
   );
 
-  // Simulated Payments (Mobile Money FCFA & PayPal / Apple Pay / Carte bancaire EUR -> PostgreSQL)
+  // Simulated Payments (Mobile Money FCFA & PayPal / Apple Pay / Carte bancaire EUR — autonome sur Netlify)
   const processSimulatedPayment = useCallback(
     async ({
       offerId,
@@ -1181,7 +1592,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     }): Promise<PaymentSimulationResult> => {
       const offer = offers.find(o => o.id === offerId) || offers[1] || offers[0];
       const useEuro = isEuroProvider(provider);
-      const fallbackTx: Transaction = {
+      const txBase: Transaction = {
         id: 'tx_' + Date.now(),
         reference: 'LT-' + Math.floor(100000 + Math.random() * 900000),
         userId: currentUser?.id || 'pending',
@@ -1195,58 +1606,95 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         currency: useEuro ? 'EUR' : offer.currency,
         provider,
         phone: payerPhone.trim(),
-        status: 'failed',
-        failureReason: 'Erreur réseau lors du paiement',
+        status: simulateOutcome === 'success' ? 'succeeded' : 'failed',
+        failureReason: simulateOutcome === 'failure' ? 'Paiement refusé — Simulation' : undefined,
         date: new Date().toISOString()
       };
 
-      try {
-        const res = await fetch('/api/payments/simulate', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            mode: 'subscription',
-            offerId: offer.id,
-            provider,
-            payerName: payerName.trim(),
-            payerPhone: payerPhone.trim(),
-            payerEmail: payerEmail?.trim() || undefined,
-            userId: currentUser?.id || undefined,
-            simulateOutcome
-          })
-        });
-        const data = await res.json();
-        const tx: Transaction = data.transaction || fallbackTx;
-        if (data.transaction) {
+      const apiRes = await tryFetchJson<{
+        ok?: boolean;
+        transaction?: Transaction;
+        activity?: TeamActivity;
+        user?: UserAccount;
+        error?: string;
+      }>('/api/payments/simulate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mode: 'subscription',
+          offerId: offer.id,
+          provider,
+          payerName: payerName.trim(),
+          payerPhone: payerPhone.trim(),
+          payerEmail: payerEmail?.trim() || undefined,
+          userId: currentUser?.id || undefined,
+          simulateOutcome
+        })
+      });
+
+      if (apiRes) {
+        const tx: Transaction = apiRes.data.transaction || txBase;
+        if (apiRes.data.transaction) {
           setTransactions(prev => [tx, ...prev]);
         }
-        if (data.activity) {
-          setActivities(prev => [data.activity, ...prev].slice(0, 30));
+        if (apiRes.data.activity) {
+          setActivities(prev => [apiRes.data.activity!, ...prev].slice(0, 30));
         }
-        if (data.user) {
-          const updatedUser: UserAccount = data.user;
+        if (apiRes.data.user) {
+          const updatedUser: UserAccount = apiRes.data.user;
           setUsers(prev => {
             const exists = prev.some(u => u.id === updatedUser.id);
-            return exists ? prev.map(u => (u.id === updatedUser.id ? updatedUser : u)) : [updatedUser, ...prev];
+            return exists
+              ? prev.map(u => (u.id === updatedUser.id ? updatedUser : u))
+              : [updatedUser, ...prev];
           });
           setCurrentUserId(updatedUser.id);
-          if (data.transaction) {
+          if (apiRes.data.transaction) {
             void recordAuthenticatedPaymentInFirestore(tx, updatedUser);
           }
         }
 
-        if (!res.ok || !data.ok) {
-          const err = data.error || 'Paiement refusé — Simulation';
+        if (!apiRes.ok || !apiRes.data.ok) {
+          const err = apiRes.data.error || 'Paiement refusé — Simulation';
           addToast(err, 'error');
           return { ok: false, transaction: tx, error: err };
         }
 
         addToast(`Paiement ${provider} validé ! Votre ${offer.name} est actif.`, 'success');
         return { ok: true, transaction: tx };
-      } catch {
-        addToast('Impossible de joindre le serveur de paiement.', 'error');
-        return { ok: false, transaction: fallbackTx, error: 'Impossible de joindre le serveur de paiement.' };
       }
+
+      // Autonomous client + Firestore payment flow (Netlify static hosting)
+      setTransactions(prev => [txBase, ...prev]);
+
+      if (simulateOutcome === 'failure') {
+        if (currentUser) {
+          void recordAuthenticatedPaymentInFirestore(txBase, currentUser);
+        }
+        const err = 'Paiement refusé — Simulation';
+        addToast(err, 'error');
+        return { ok: false, transaction: txBase, error: err };
+      }
+
+      const now = new Date();
+      const end = new Date(now.getTime() + (offer.durationDays || 30) * 86400000);
+      if (currentUser) {
+        const updatedUser: UserAccount = {
+          ...currentUser,
+          subscriptionStatus: 'active',
+          planId: offer.id,
+          planName: offer.name,
+          startDate: now.toISOString(),
+          endDate: end.toISOString(),
+          paymentMethod: provider,
+          phone: payerPhone.trim() || currentUser.phone
+        };
+        setUsers(prev => prev.map(u => (u.id === updatedUser.id ? updatedUser : u)));
+        void recordAuthenticatedPaymentInFirestore(txBase, updatedUser);
+      }
+
+      addToast(`Paiement ${provider} validé ! Votre ${offer.name} est actif.`, 'success');
+      return { ok: true, transaction: txBase };
     },
     [offers, currentUser, addToast]
   );
@@ -1270,7 +1718,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       simulateOutcome: 'success' | 'failure';
     }): Promise<PaymentSimulationResult> => {
       const useEuro = isEuroProvider(provider);
-      const fallbackTx: Transaction = {
+      const txBase: Transaction = {
         id: 'tx_' + Date.now(),
         reference: 'LT-' + Math.floor(100000 + Math.random() * 900000),
         userId: currentUser?.id || guestAccess?.id || 'guest',
@@ -1285,55 +1733,64 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         currency: useEuro ? 'EUR' : 'FCFA',
         provider,
         phone: payerPhone.trim(),
-        status: 'failed',
-        failureReason: 'Erreur réseau lors du paiement',
+        status: simulateOutcome === 'success' ? 'succeeded' : 'failed',
+        failureReason: simulateOutcome === 'failure' ? 'Paiement refusé — Simulation' : undefined,
         date: new Date().toISOString()
       };
 
-      try {
-        const res = await fetch('/api/payments/simulate', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            mode: 'single',
-            articleId,
-            articleTitle,
-            provider,
-            payerName: payerName.trim(),
-            payerPhone: payerPhone.trim(),
-            payerEmail: payerEmail?.trim() || undefined,
-            userId: currentUser?.id || undefined,
-            guestToken: !currentUser ? guestToken || undefined : undefined,
-            simulateOutcome
-          })
-        });
-        const data = await res.json();
-        const tx: Transaction = data.transaction || fallbackTx;
-        if (data.transaction) {
+      const apiRes = await tryFetchJson<{
+        ok?: boolean;
+        transaction?: Transaction;
+        activity?: TeamActivity;
+        user?: UserAccount;
+        guestAccess?: GuestAccess;
+        error?: string;
+      }>('/api/payments/simulate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mode: 'single',
+          articleId,
+          articleTitle,
+          provider,
+          payerName: payerName.trim(),
+          payerPhone: payerPhone.trim(),
+          payerEmail: payerEmail?.trim() || undefined,
+          userId: currentUser?.id || undefined,
+          guestToken: !currentUser ? guestToken || undefined : undefined,
+          simulateOutcome
+        })
+      });
+
+      if (apiRes) {
+        const tx: Transaction = apiRes.data.transaction || txBase;
+        if (apiRes.data.transaction) {
           setTransactions(prev => [tx, ...prev]);
         }
-        if (data.activity) {
-          setActivities(prev => [data.activity, ...prev].slice(0, 30));
+        if (apiRes.data.activity) {
+          setActivities(prev => [apiRes.data.activity!, ...prev].slice(0, 30));
         }
-        if (data.user) {
-          const updatedUser: UserAccount = data.user;
+        if (apiRes.data.user) {
+          const updatedUser: UserAccount = apiRes.data.user;
           setUsers(prev => {
             const exists = prev.some(u => u.id === updatedUser.id);
-            return exists ? prev.map(u => (u.id === updatedUser.id ? updatedUser : u)) : [updatedUser, ...prev];
+            return exists
+              ? prev.map(u => (u.id === updatedUser.id ? updatedUser : u))
+              : [updatedUser, ...prev];
           });
           setCurrentUserId(updatedUser.id);
-          if (data.transaction) {
+          if (apiRes.data.transaction) {
             void recordAuthenticatedPaymentInFirestore(tx, updatedUser);
           }
         }
-        if (data.guestAccess) {
-          const updatedGuest: GuestAccess = data.guestAccess;
+        if (apiRes.data.guestAccess) {
+          const updatedGuest: GuestAccess = apiRes.data.guestAccess;
           setGuestToken(updatedGuest.guestToken);
           setGuestAccess(updatedGuest);
         }
 
-        if (!res.ok || !data.ok) {
-          const err = data.error || 'Paiement refusé — Simulation';
+        if (!apiRes.ok || !apiRes.data.ok) {
+          const err = apiRes.data.error || 'Paiement refusé — Simulation';
           addToast(err, 'error');
           return { ok: false, transaction: tx, error: err };
         }
@@ -1345,10 +1802,57 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           'success'
         );
         return { ok: true, transaction: tx };
-      } catch {
-        addToast('Impossible de joindre le serveur de paiement.', 'error');
-        return { ok: false, transaction: fallbackTx, error: 'Impossible de joindre le serveur de paiement.' };
       }
+
+      // Autonomous client + Firestore / localStorage single-article payment (Netlify static hosting)
+      setTransactions(prev => [txBase, ...prev]);
+
+      if (simulateOutcome === 'failure') {
+        if (currentUser) {
+          void recordAuthenticatedPaymentInFirestore(txBase, currentUser);
+        }
+        const err = 'Paiement refusé — Simulation';
+        addToast(err, 'error');
+        return { ok: false, transaction: txBase, error: err };
+      }
+
+      if (currentUser) {
+        const nextIds = Array.from(
+          new Set([...(currentUser.purchasedArticleIds ?? []), articleId])
+        );
+        const updatedUser: UserAccount = {
+          ...currentUser,
+          purchasedArticleIds: nextIds,
+          phone: payerPhone.trim() || currentUser.phone
+        };
+        setUsers(prev => prev.map(u => (u.id === updatedUser.id ? updatedUser : u)));
+        void recordAuthenticatedPaymentInFirestore(txBase, updatedUser);
+      } else {
+        const localToken =
+          guestToken || `gst_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        const nowIso = new Date().toISOString();
+        const updatedGuest: GuestAccess = {
+          id: guestAccess?.id || `guest_${Date.now()}`,
+          guestToken: localToken,
+          pseudo: guestAccess?.pseudo || payerName.trim() || 'Lecteur invité',
+          phone: payerPhone.trim() || guestAccess?.phone || '',
+          purchasedArticleIds: Array.from(
+            new Set([...(guestAccess?.purchasedArticleIds ?? []), articleId])
+          ),
+          createdAt: guestAccess?.createdAt || nowIso,
+          updatedAt: nowIso
+        };
+        setGuestToken(localToken);
+        setGuestAccess(updatedGuest);
+      }
+
+      addToast(
+        currentUser
+          ? 'Paiement validé ! Cet article est maintenant débloqué sur votre compte.'
+          : 'Paiement validé ! Article débloqué en accès invité (sans compte).',
+        'success'
+      );
+      return { ok: true, transaction: txBase };
     },
     [currentUser, guestAccess, guestToken, addToast]
   );
@@ -1391,12 +1895,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (currentRole !== 'administrateur') return;
     try {
       const headers = await buildAdminHeaders();
-      const res = await fetch('/api/contact', { headers });
-      if (res.ok) {
-        const data = await res.json();
-        if (Array.isArray(data?.messages)) {
-          setContactMessages(data.messages);
-        }
+      const apiRes = await tryFetchJson<{ messages?: ContactMessage[] }>('/api/contact', {
+        headers
+      });
+      if (apiRes?.ok && Array.isArray(apiRes.data?.messages)) {
+        setContactMessages(apiRes.data.messages);
       }
       const cloudWorkspace = await fetchAdminWorkspaceFromFirestore();
       if (cloudWorkspace) {
@@ -1418,6 +1921,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             );
           });
         }
+        if (cloudWorkspace.categories.length > 0) {
+          setCategories(prev => {
+            const map = new Map(prev.map(c => [c.id, c]));
+            cloudWorkspace.categories.forEach(c => map.set(c.id, c));
+            return Array.from(map.values());
+          });
+        }
+        if (cloudWorkspace.media.length > 0) {
+          setMedia(prev => {
+            const map = new Map(prev.map(m => [m.id, m]));
+            cloudWorkspace.media.forEach(m => map.set(m.id, m));
+            return Array.from(map.values());
+          });
+        }
         if (cloudWorkspace.journalists.length > 0) {
           setJournalists(prev => {
             const map = new Map(prev.map(j => [j.id, j]));
@@ -1430,6 +1947,34 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             const map = new Map(prev.map(c => [c.id, c]));
             cloudWorkspace.comments.forEach(c => map.set(c.id, c));
             return Array.from(map.values());
+          });
+        }
+        if (cloudWorkspace.offers.length > 0) {
+          setOffers(prev => {
+            const map = new Map(prev.map(o => [o.id, o]));
+            cloudWorkspace.offers.forEach(o => map.set(o.id, normalizeOfferCopy(o)));
+            return Array.from(map.values());
+          });
+        }
+        if (cloudWorkspace.users.length > 0) {
+          setUsers(prev => {
+            const map = new Map(prev.map(u => [u.id, u]));
+            cloudWorkspace.users.forEach(u => map.set(u.id, u));
+            return Array.from(map.values());
+          });
+        }
+        if (cloudWorkspace.transactions.length > 0) {
+          setTransactions(prev => {
+            const map = new Map(prev.map(t => [t.id, t]));
+            cloudWorkspace.transactions.forEach(t => map.set(t.id, t));
+            return Array.from(map.values()).sort((a, b) => b.date.localeCompare(a.date));
+          });
+        }
+        if (cloudWorkspace.activities.length > 0) {
+          setActivities(prev => {
+            const map = new Map(prev.map(a => [a.id, a]));
+            cloudWorkspace.activities.forEach(a => map.set(a.id, a));
+            return Array.from(map.values()).slice(0, 30);
           });
         }
       }
@@ -1622,7 +2167,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [buildAdminHeaders, addToast]
   );
 
-  // Contact Messages & Cloud Database Sync
+  // Contact Messages & Cloud Database Sync (autonome sur Netlify via Firestore)
   const submitContactMessage = useCallback(
     async (payload: {
       name: string;
@@ -1630,34 +2175,59 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       subject: string;
       message: string;
     }): Promise<{ ok: boolean; message?: ContactMessage; error?: string }> => {
-      try {
-        const res = await fetch('/api/contact', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            ...payload,
-            ownerUid: auth.currentUser?.uid || undefined
-          })
-        });
-        const data = await res.json();
-        if (!res.ok || !data.ok || !data.message) {
-          const err = data?.error || 'Impossible d’enregistrer votre message pour le moment.';
+      const apiRes = await tryFetchJson<{
+        ok?: boolean;
+        message?: ContactMessage;
+        activity?: TeamActivity;
+        error?: string;
+      }>('/api/contact', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...payload,
+          ownerUid: auth.currentUser?.uid || undefined
+        })
+      });
+
+      if (apiRes) {
+        if (!apiRes.ok || !apiRes.data?.ok || !apiRes.data.message) {
+          const err =
+            apiRes.data?.error || 'Impossible d’enregistrer votre message pour le moment.';
           addToast(err, 'error');
           return { ok: false, error: err };
         }
-        const created: ContactMessage = data.message;
+        const created = apiRes.data.message;
         setContactMessages(prev => [created, ...prev]);
-        if (data.activity) {
-          setActivities(prev => [data.activity, ...prev].slice(0, 30));
+        if (apiRes.data.activity) {
+          setActivities(prev => [apiRes.data.activity!, ...prev].slice(0, 30));
         }
         void submitContactMessageToFirestore(created);
         addToast('Votre message a bien été enregistré pour la rédaction de Le Temps.', 'success');
         return { ok: true, message: created };
-      } catch {
-        const err = 'Impossible de joindre le serveur pour envoyer votre message.';
-        addToast(err, 'error');
-        return { ok: false, error: err };
       }
+
+      // Autonomous Netlify static hosting path: write directly to Firestore for verified accounts
+      const created: ContactMessage = {
+        id: 'msg_' + Date.now(),
+        ownerUid: auth.currentUser?.uid,
+        name: payload.name.trim(),
+        contactInfo: payload.contactInfo.trim(),
+        subject: payload.subject.trim(),
+        message: payload.message.trim(),
+        status: 'new',
+        createdAt: new Date().toISOString()
+      };
+      const savedToCloud = await submitContactMessageToFirestore(created);
+      if (savedToCloud) {
+        setContactMessages(prev => [created, ...prev]);
+        addToast('Votre message a bien été enregistré pour la rédaction de Le Temps.', 'success');
+        return { ok: true, message: created };
+      }
+
+      const err =
+        'Connectez-vous à votre compte vérifié pour envoyer ce formulaire en ligne, ou écrivez directement à redaction@letemps.ci.';
+      addToast(err, 'error');
+      return { ok: false, error: err };
     },
     [addToast]
   );
@@ -1740,6 +2310,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     guestAccess,
     currentRole,
     isLoadingStore,
+    isFirebaseAuthUser,
+    isEmailVerified,
     journalists,
     categories,
     media,
@@ -1757,6 +2329,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     login,
     loginWithGoogle,
     registerReader,
+    sendPasswordResetLink,
+    resendAccountVerification,
+    refreshEmailVerificationStatus,
     activateGuestAccess,
     logoutGuest,
     logout,

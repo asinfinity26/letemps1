@@ -8,8 +8,16 @@ import {
   getAuth,
   GoogleAuthProvider,
   signInWithPopup,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  updateProfile,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  deleteUser,
+  reload,
   signOut,
-  onAuthStateChanged
+  onAuthStateChanged,
+  type User as FirebaseUser
 } from 'firebase/auth';
 import { getFirestore, doc, getDocFromServer } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
@@ -17,11 +25,49 @@ import firebaseConfig from '../../firebase-applet-config.json';
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
+auth.useDeviceLanguage();
+
 export const googleAuthProvider = new GoogleAuthProvider();
+googleAuthProvider.setCustomParameters({ prompt: 'select_account' });
 
 export const signInWithGoogle = () => signInWithPopup(auth, googleAuthProvider);
+export const signInWithEmail = (email: string, password: string) =>
+  signInWithEmailAndPassword(auth, email.trim(), password);
+
+export const registerWithEmail = async (
+  email: string,
+  password: string,
+  displayName: string
+) => {
+  const credential = await createUserWithEmailAndPassword(auth, email.trim(), password);
+  if (displayName.trim()) {
+    await updateProfile(credential.user, { displayName: displayName.trim() }).catch(() => {});
+  }
+  await sendEmailVerification(credential.user).catch(() => {});
+  return credential;
+};
+
+export const resendVerificationEmail = async () => {
+  if (!auth.currentUser) throw new Error('Aucun utilisateur connecté.');
+  await sendEmailVerification(auth.currentUser);
+};
+
+export const refreshFirebaseUser = async (): Promise<FirebaseUser | null> => {
+  if (!auth.currentUser) return null;
+  await reload(auth.currentUser);
+  return auth.currentUser;
+};
+
+export const requestPasswordReset = (email: string) =>
+  sendPasswordResetEmail(auth, email.trim());
+
+export const deleteCurrentFirebaseUser = async () => {
+  if (!auth.currentUser) return;
+  await deleteUser(auth.currentUser);
+};
+
 export const logOutFirebase = () => signOut(auth);
-export { onAuthStateChanged };
+export { onAuthStateChanged, type FirebaseUser };
 
 export enum OperationType {
   CREATE = 'create',

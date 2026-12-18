@@ -340,6 +340,96 @@ export async function fetchAdminWorkspaceFromFirestore(): Promise<{
   };
 }
 
+export async function fetchUserProfileAndTransactionsFromFirestore(): Promise<{
+  user: UserAccount | null;
+  transactions: Transaction[];
+}> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.emailVerified) {
+    return { user: null, transactions: [] };
+  }
+
+  const uid = sanitizeId(fbUser.uid);
+  let user: UserAccount | null = null;
+  try {
+    const snap = await getDoc(doc(db, 'users', uid));
+    if (snap.exists()) {
+      const raw = snap.data() as Record<string, unknown>;
+      user = {
+        id: uid,
+        uid,
+        firstName: String(raw.firstName || 'Lecteur'),
+        lastName: String(raw.lastName || ''),
+        name: String(raw.name || fbUser.displayName || 'Lecteur'),
+        email: String(raw.email || fbUser.email || ''),
+        password: '',
+        role: raw.role === 'administrateur' ? 'administrateur' : 'lecteur',
+        subscriptionStatus: (raw.subscriptionStatus as UserAccount['subscriptionStatus']) || 'none',
+        planId: raw.planId ? String(raw.planId) : undefined,
+        planName: raw.planName ? String(raw.planName) : undefined,
+        startDate: raw.startDate ? String(raw.startDate) : undefined,
+        endDate: raw.endDate ? String(raw.endDate) : undefined,
+        paymentMethod: raw.paymentMethod ? String(raw.paymentMethod) : undefined,
+        phone: raw.phone ? String(raw.phone) : undefined,
+        purchasedArticleIds: Array.isArray(raw.purchasedArticleIds)
+          ? (raw.purchasedArticleIds as string[])
+          : [],
+        bookmarks: Array.isArray(raw.bookmarks) ? (raw.bookmarks as string[]) : [],
+        history: Array.isArray(raw.history) ? (raw.history as string[]) : [],
+        createdAt: normalizeTimestampToIso(raw.createdAt)
+      };
+    }
+  } catch (error) {
+    try {
+      handleFirestoreError(error, OperationType.GET, `users/${uid}`);
+    } catch {
+      // Fall back gracefully
+    }
+  }
+
+  const transactions = await safeList<Transaction>(
+    'transactions',
+    query(collection(db, 'transactions'), where('ownerUid', '==', uid), limit(50)),
+    raw => ({
+      id: String(raw.id || ''),
+      reference: String(raw.reference || ''),
+      userId: uid,
+      userName: String(raw.userName || ''),
+      userEmail: String(raw.userEmail || fbUser.email || ''),
+      accessType: raw.accessType === 'guest' ? 'guest' : 'subscriber',
+      offerId: String(raw.offerId || ''),
+      offerName: String(raw.offerName || ''),
+      articleId: raw.articleId ? String(raw.articleId) : undefined,
+      amount: Number(raw.amount || 0),
+      amountFcfa: Number(raw.amountFcfa ?? raw.amount ?? 0),
+      currency: String(raw.currency || 'FCFA'),
+      provider: (raw.provider as Transaction['provider']) || 'Wave',
+      phone: String(raw.phone || ''),
+      status: raw.status === 'succeeded' ? 'succeeded' : 'failed',
+      failureReason: raw.failureReason ? String(raw.failureReason) : undefined,
+      date: String(raw.date || normalizeTimestampToIso(raw.createdAt))
+    })
+  );
+
+  return { user, transactions };
+}
+
+export async function deleteAuthenticatedUserProfileFromFirestore(): Promise<void> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.emailVerified) return;
+
+  const uid = sanitizeId(fbUser.uid);
+  try {
+    await deleteDoc(doc(db, 'users', uid));
+  } catch (error) {
+    try {
+      handleFirestoreError(error, OperationType.DELETE, `users/${uid}`);
+    } catch {
+      // Best-effort cloud cleanup
+    }
+  }
+}
+
 export async function syncAuthenticatedUserProfileToFirestore(user: UserAccount): Promise<void> {
   const fbUser = auth.currentUser;
   if (!fbUser || !fbUser.emailVerified) return;
@@ -703,9 +793,9 @@ export async function recordAdminActivityInFirestore(activity: TeamActivity): Pr
   }
 }
 
-export async function submitContactMessageToFirestore(message: ContactMessage): Promise<void> {
+export async function submitContactMessageToFirestore(message: ContactMessage): Promise<boolean> {
   const fbUser = auth.currentUser;
-  if (!fbUser || !fbUser.emailVerified) return;
+  if (!fbUser || !fbUser.emailVerified) return false;
 
   const id = sanitizeId(message.id);
   try {
@@ -719,12 +809,14 @@ export async function submitContactMessageToFirestore(message: ContactMessage): 
       status: 'new',
       createdAt: serverTimestamp()
     });
+    return true;
   } catch (error) {
     try {
       handleFirestoreError(error, OperationType.CREATE, `contact_messages/${id}`);
     } catch {
-      // Non-blocking cloud mirror
+      // Handled via boolean return
     }
+    return false;
   }
 }
 

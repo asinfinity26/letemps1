@@ -24,7 +24,7 @@ interface RegisterViewProps {
 }
 
 export function RegisterView({ onNavigate, onPostAuth }: RegisterViewProps) {
-  const { registerReader } = useNewsStore();
+  const { registerReader, loginWithGoogle } = useNewsStore();
   const [lastName, setLastName] = useState('');
   const [firstName, setFirstName] = useState('');
   const [email, setEmail] = useState('');
@@ -36,6 +36,16 @@ export function RegisterView({ onNavigate, onPostAuth }: RegisterViewProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [usedGoogle, setUsedGoogle] = useState(false);
+
+  const redirectAfterAuth = (role: 'administrateur' | 'lecteur') => {
+    setTimeout(() => {
+      if (onPostAuth && onPostAuth(role) === true) {
+        return;
+      }
+      onNavigate(role === 'administrateur' ? 'redaction' : 'mon-compte');
+    }, 900);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -75,13 +85,25 @@ export function RegisterView({ onNavigate, onPostAuth }: RegisterViewProps) {
       return;
     }
 
+    setUsedGoogle(false);
     setIsSuccess(true);
-    setTimeout(() => {
-      if (onPostAuth && onPostAuth('lecteur') === true) {
-        return;
-      }
-      onNavigate('mon-compte');
-    }, 650);
+    redirectAfterAuth(res.user?.role || 'lecteur');
+  };
+
+  const handleGoogleSignUp = async () => {
+    setError(null);
+    setIsLoading(true);
+    const res = await loginWithGoogle();
+    setIsLoading(false);
+
+    if (!res.ok || !res.user) {
+      setError(res.error || 'Impossible de continuer avec Google.');
+      return;
+    }
+
+    setUsedGoogle(true);
+    setIsSuccess(true);
+    redirectAfterAuth(res.user.role);
   };
 
   return (
@@ -133,9 +155,13 @@ export function RegisterView({ onNavigate, onPostAuth }: RegisterViewProps) {
         )}
 
         {isSuccess && (
-          <div className="p-3 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 text-xs flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
-            <span>Compte lecteur créé avec succès ! Redirection vers votre espace...</span>
+          <div className="p-3 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 text-xs flex items-start gap-2 leading-relaxed">
+            <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 mt-0.5" />
+            <span>
+              {usedGoogle
+                ? 'Connexion Google réussie ! Redirection vers votre espace...'
+                : 'Compte créé avec succès ! Un e-mail de vérification vous a été envoyé pour activer la synchronisation cloud. Redirection...'}
+            </span>
           </div>
         )}
 
@@ -275,6 +301,29 @@ export function RegisterView({ onNavigate, onPostAuth }: RegisterViewProps) {
             )}
           </button>
         </form>
+
+        <div className="relative flex items-center py-0.5">
+          <div className="flex-grow border-t border-[#e3e0d6] dark:border-[#232a38]" />
+          <span className="shrink mx-3 text-[10px] font-bold uppercase tracking-[0.14em] text-[#6e747c]">
+            ou
+          </span>
+          <div className="flex-grow border-t border-[#e3e0d6] dark:border-[#232a38]" />
+        </div>
+
+        <button
+          type="button"
+          disabled={isLoading || isSuccess}
+          onClick={handleGoogleSignUp}
+          className="w-full py-2.5 px-4 rounded-sm border border-[#e3e0d6] dark:border-[#232a38] bg-white dark:bg-[#0b0e14] hover:border-[#277898] text-[#111315] dark:text-white text-xs font-bold transition-colors flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-50"
+        >
+          <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
+            <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z" />
+            <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z" />
+            <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z" />
+            <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z" />
+          </svg>
+          <span>S’inscrire avec Google</span>
+        </button>
 
         <div className="pt-4 border-t border-[#e3e0d6] dark:border-[#232a38] text-center">
           <p className="text-xs text-[#575c63] dark:text-slate-400">
