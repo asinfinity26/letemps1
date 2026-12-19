@@ -160,7 +160,7 @@ export function RubricView({ slug, articles, onSelectArticle, onBack }: RubricVi
                       src={article.image_url}
                       alt={article.title}
                       aspectClassName="aspect-[16/10]"
-                      imgClassName="object-contain object-center"
+                      imgClassName="object-cover object-center"
                       className="border border-[#e3e0d6] dark:border-[#232a38] bg-[#ece8df] dark:bg-[#121722]"
                     />
                   ) : (

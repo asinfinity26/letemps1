@@ -155,7 +155,7 @@ export interface TeamActivity {
   action: string;
   target: string;
   timestamp: string;
-  type: 'article' | 'comment' | 'media' | 'subscriber' | 'category' | 'journalist' | 'offer' | 'payment';
+  type: 'article' | 'comment' | 'media' | 'subscriber' | 'category' | 'journalist' | 'offer' | 'payment' | 'edition' | 'video';
 }
 
 export type ContactMessageStatus = 'new' | 'read' | 'archived';

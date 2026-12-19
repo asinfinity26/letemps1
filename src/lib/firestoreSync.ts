@@ -19,7 +19,8 @@ import {
   writeBatch
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from './firebase';
-import type { Article } from '../data/mockData';
+import type { Article, Edition } from '../data/mockData';
+import type { EmissionVideoItem } from '../data/youtubeResiste';
 import { normalizeOfferCopy } from '../data/demoSeed';
 import type {
   CategoryItem,
@@ -148,6 +149,61 @@ function buildMediaPayload(media: MediaItem): Record<string, unknown> {
   };
 }
 
+function buildEditionPayload(edition: Edition): Record<string, unknown> {
+  const id = sanitizeId(edition.id);
+  const title = clampString(edition.title || `Le Temps N° ${edition.number}`, 200);
+  const payload: Record<string, unknown> = {
+    id,
+    number: Math.max(1, Math.min(999999, Math.round(Number(edition.number) || 1))),
+    date: clampString(edition.date || new Date().toISOString().slice(0, 10), 64),
+    title: title.length >= 2 ? title : `Édition ${id}`,
+    cover_image_url: clampString(edition.cover_image_url || '', 450000),
+    page_count: Math.max(1, Math.min(500, Math.round(Number(edition.page_count) || 16))),
+    summary: clampString(edition.summary || '', 1500),
+    updatedAt: serverTimestamp()
+  };
+  if (edition.pdf_url && edition.pdf_url.trim()) {
+    payload.pdf_url = clampString(edition.pdf_url, 1000);
+  }
+  return payload;
+}
+
+function buildEmissionVideoPayload(video: EmissionVideoItem): Record<string, unknown> {
+  const id = sanitizeId(video.id);
+  const title = clampString(video.title || 'Émission Résiste Média', 240);
+  const payload: Record<string, unknown> = {
+    id,
+    show: clampString(video.show || 'Le Grand Moment', 80) || 'Le Grand Moment',
+    rubricKey: ['grand-format', 'cmon-crush', 'tranche-de-vie', 'temps-emploi'].includes(
+      video.rubricKey
+    )
+      ? video.rubricKey
+      : 'grand-format',
+    title: title.length >= 2 ? title : 'Émission Résiste',
+    duration: clampString(video.duration || 'YouTube RESISTE', 64),
+    guest: clampString(video.guest || '', 200),
+    date: clampString(video.date || '', 64),
+    views: Math.max(0, Math.round(Number(video.views) || 0)),
+    videoId: clampString(video.videoId || '', 32),
+    description: clampString(video.description || '', 1500),
+    thumbnail: clampString(
+      video.thumbnail ||
+        (video.videoId
+          ? `https://img.youtube.com/vi/${video.videoId}/hqdefault.jpg`
+          : '/assets/aistudio/IOJO_8aa94228.png'),
+      1000
+    ),
+    updatedAt: serverTimestamp()
+  };
+  if (video.publishedAt && video.publishedAt.trim()) {
+    payload.publishedAt = clampString(video.publishedAt, 64);
+  }
+  if (video.source === 'youtube_rss' || video.source === 'manual' || video.source === 'seed') {
+    payload.source = video.source;
+  }
+  return payload;
+}
+
 function buildJournalistPayload(journalist: Journalist): Record<string, unknown> {
   const id = sanitizeId(journalist.id);
   return {
@@ -212,25 +268,33 @@ export async function fetchPublicCatalogFromFirestore(): Promise<{
   media: MediaItem[];
   offers: SubscriptionOffer[];
   comments: CommentItem[];
+  editions: Edition[];
+  emissionVideos: EmissionVideoItem[];
 }> {
-  const [articles, categories, media, offers, comments] = await Promise.all([
-    safeList<Article>(
-      'articles',
-      query(collection(db, 'articles'), where('status', '==', 'published'), limit(50))
-    ),
-    safeList<CategoryItem>('categories', query(collection(db, 'categories'), limit(50))),
-    safeList<MediaItem>('media_items', query(collection(db, 'media_items'), limit(50))),
-    safeList<SubscriptionOffer>(
-      'subscription_offers',
-      query(collection(db, 'subscription_offers'), where('active', '==', true), limit(10))
-    ),
-    safeList<CommentItem>(
-      'comments',
-      query(collection(db, 'comments'), where('status', '==', 'approved'), limit(50))
-    )
-  ]);
+  const [articles, categories, media, offers, comments, editions, emissionVideos] =
+    await Promise.all([
+      safeList<Article>(
+        'articles',
+        query(collection(db, 'articles'), where('status', '==', 'published'), limit(50))
+      ),
+      safeList<CategoryItem>('categories', query(collection(db, 'categories'), limit(50))),
+      safeList<MediaItem>('media_items', query(collection(db, 'media_items'), limit(50))),
+      safeList<SubscriptionOffer>(
+        'subscription_offers',
+        query(collection(db, 'subscription_offers'), where('active', '==', true), limit(10))
+      ),
+      safeList<CommentItem>(
+        'comments',
+        query(collection(db, 'comments'), where('status', '==', 'approved'), limit(50))
+      ),
+      safeList<Edition>('editions', query(collection(db, 'editions'), limit(60))),
+      safeList<EmissionVideoItem>(
+        'emission_videos',
+        query(collection(db, 'emission_videos'), limit(80))
+      )
+    ]);
 
-  return { articles, categories, media, offers, comments };
+  return { articles, categories, media, offers, comments, editions, emissionVideos };
 }
 
 /**
@@ -1010,6 +1074,80 @@ export async function deleteAdminContactMessageInFirestore(messageId: string): P
   }
 }
 
+export async function syncAdminEditionToFirestore(edition: Edition): Promise<boolean> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.emailVerified) return false;
+
+  const id = sanitizeId(edition.id);
+  try {
+    await setDoc(doc(db, 'editions', id), buildEditionPayload(edition));
+    return true;
+  } catch (error) {
+    try {
+      handleFirestoreError(error, OperationType.WRITE, `editions/${id}`);
+    } catch {
+      // Non-blocking cloud mirror
+    }
+    return false;
+  }
+}
+
+export async function deleteAdminEditionInFirestore(editionId: string): Promise<boolean> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.emailVerified) return false;
+
+  const id = sanitizeId(editionId);
+  try {
+    await deleteDoc(doc(db, 'editions', id));
+    return true;
+  } catch (error) {
+    try {
+      handleFirestoreError(error, OperationType.DELETE, `editions/${id}`);
+    } catch {
+      // Non-blocking cloud mirror
+    }
+    return false;
+  }
+}
+
+export async function syncAdminEmissionVideoToFirestore(
+  video: EmissionVideoItem
+): Promise<boolean> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.emailVerified) return false;
+
+  const id = sanitizeId(video.id);
+  try {
+    await setDoc(doc(db, 'emission_videos', id), buildEmissionVideoPayload(video));
+    return true;
+  } catch (error) {
+    try {
+      handleFirestoreError(error, OperationType.WRITE, `emission_videos/${id}`);
+    } catch {
+      // Non-blocking cloud mirror
+    }
+    return false;
+  }
+}
+
+export async function deleteAdminEmissionVideoInFirestore(videoId: string): Promise<boolean> {
+  const fbUser = auth.currentUser;
+  if (!fbUser || !fbUser.emailVerified) return false;
+
+  const id = sanitizeId(videoId);
+  try {
+    await deleteDoc(doc(db, 'emission_videos', id));
+    return true;
+  } catch (error) {
+    try {
+      handleFirestoreError(error, OperationType.DELETE, `emission_videos/${id}`);
+    } catch {
+      // Non-blocking cloud mirror
+    }
+    return false;
+  }
+}
+
 export interface CloudCatalogSeedSummary {
   ok: boolean;
   syncedArticles: number;
@@ -1017,6 +1155,8 @@ export interface CloudCatalogSeedSummary {
   syncedOffers: number;
   syncedMedia: number;
   syncedJournalists: number;
+  syncedEditions?: number;
+  syncedVideos?: number;
   error?: string;
 }
 
@@ -1030,6 +1170,8 @@ export async function seedCatalogToFirestore(payload: {
   offers: SubscriptionOffer[];
   media: MediaItem[];
   journalists: Journalist[];
+  editions?: Edition[];
+  emissionVideos?: EmissionVideoItem[];
 }): Promise<CloudCatalogSeedSummary> {
   const fbUser = auth.currentUser;
   if (!fbUser || !fbUser.emailVerified) {
@@ -1066,6 +1208,14 @@ export async function seedCatalogToFirestore(payload: {
   for (const journalist of payload.journalists) {
     const id = sanitizeId(journalist.id);
     operations.push({ col: 'journalists', id, data: buildJournalistPayload(journalist) });
+  }
+  for (const edition of payload.editions ?? []) {
+    const id = sanitizeId(edition.id);
+    operations.push({ col: 'editions', id, data: buildEditionPayload(edition) });
+  }
+  for (const video of payload.emissionVideos ?? []) {
+    const id = sanitizeId(video.id);
+    operations.push({ col: 'emission_videos', id, data: buildEmissionVideoPayload(video) });
   }
 
   try {

@@ -43,6 +43,14 @@ import {
   runFacebookSync
 } from './src/server/facebookSyncService.ts';
 import {
+  EMISSION_SHOW_LABELS,
+  extractYouTubeVideoId,
+  isSafeEditionPdfUrl,
+  type EmissionRubricKey,
+  type EmissionVideoItem
+} from './src/data/youtubeResiste.ts';
+import { fetchResisteYouTubeFeed } from './src/server/youtubeResisteService.ts';
+import {
   getOrCreateSessionSecret,
   hashPassword,
   repository,
@@ -199,6 +207,12 @@ async function startServer() {
       res.json({
         articles: [...db.articles].sort((a, b) =>
           b.published_at.localeCompare(a.published_at)
+        ),
+        editions: [...(db.editions || [])].sort(
+          (a, b) => b.date.localeCompare(a.date) || Number(b.number) - Number(a.number)
+        ),
+        emissionVideos: [...(db.emissionVideos || [])].sort((a, b) =>
+          (b.publishedAt || '').localeCompare(a.publishedAt || '')
         ),
         users: db.users.map(toPublicUser),
         journalists: db.journalists,
@@ -1092,6 +1106,215 @@ async function startServer() {
     } catch (error) {
       console.error('Delete media error:', error);
       res.status(500).json({ error: 'Erreur suppression média.' });
+    }
+  });
+
+  // ------------------------------------------------------------------
+  // Kiosque Editions CRUD (Éditorial)
+  // ------------------------------------------------------------------
+  app.post('/api/editions', (req, res) => {
+    try {
+      const title = String(req.body?.title || '').trim().slice(0, 200);
+      const number = Number(req.body?.number);
+      const date = String(req.body?.date || new Date().toISOString().split('T')[0]).trim().slice(0, 40);
+      const cover_image_url = String(req.body?.cover_image_url || req.body?.cover_url || '').trim();
+      const summary = String(req.body?.summary || '').trim().slice(0, 1200);
+      const page_count = Math.min(Math.max(Number(req.body?.page_count) || 12, 1), 400);
+      const pdf_url = req.body?.pdf_url ? String(req.body.pdf_url).trim().slice(0, 2000) : '';
+
+      if (!title || !Number.isFinite(number) || number <= 0 || !cover_image_url) {
+        res.status(400).json({
+          ok: false,
+          error: 'Veuillez renseigner le titre, le numéro et la couverture de l’édition.'
+        });
+        return;
+      }
+      if (pdf_url && !isSafeEditionPdfUrl(pdf_url)) {
+        res.status(400).json({
+          ok: false,
+          error: 'Le lien PDF doit être une URL HTTPS valide (ex. Google Drive, lien public).'
+        });
+        return;
+      }
+
+      const result = repository.mutate(db => {
+        const edition = {
+          id: String(req.body?.id || `ed_${Date.now()}`).slice(0, 128),
+          title,
+          number: Math.round(number),
+          date,
+          cover_image_url,
+          summary,
+          page_count,
+          ...(pdf_url ? { pdf_url } : {})
+        };
+        db.editions = [edition, ...(db.editions || []).filter(e => e.id !== edition.id)];
+        const activity = addActivity(
+          db,
+          String(req.body?.actor || 'Rédaction'),
+          'a ajouté une édition au Kiosque',
+          `${edition.title} N°${edition.number}`,
+          'edition'
+        );
+        return { edition, activity };
+      });
+      res.json({ ok: true, ...result });
+    } catch (error) {
+      console.error('Create edition error:', error);
+      res.status(500).json({ ok: false, error: 'Erreur ajout édition Kiosque.' });
+    }
+  });
+
+  app.patch('/api/editions/:id', (req, res) => {
+    try {
+      const pdf_url_raw = req.body?.pdf_url !== undefined ? String(req.body.pdf_url || '').trim() : undefined;
+      if (pdf_url_raw && !isSafeEditionPdfUrl(pdf_url_raw)) {
+        res.status(400).json({
+          ok: false,
+          error: 'Le lien PDF doit être une URL HTTPS valide.'
+        });
+        return;
+      }
+      const coverRaw =
+        req.body?.cover_image_url !== undefined
+          ? String(req.body.cover_image_url).trim()
+          : req.body?.cover_url !== undefined
+          ? String(req.body.cover_url).trim()
+          : undefined;
+      const edition = repository.mutate(db => {
+        const list = db.editions || [];
+        const idx = list.findIndex(e => e.id === req.params.id);
+        if (idx === -1) return null;
+        const curr = list[idx];
+        const next = {
+          ...curr,
+          ...(req.body?.title !== undefined ? { title: String(req.body.title).trim().slice(0, 200) } : {}),
+          ...(req.body?.number !== undefined && Number.isFinite(Number(req.body.number))
+            ? { number: Math.round(Number(req.body.number)) }
+            : {}),
+          ...(req.body?.date !== undefined ? { date: String(req.body.date).trim().slice(0, 40) } : {}),
+          ...(coverRaw !== undefined ? { cover_image_url: coverRaw } : {}),
+          ...(req.body?.summary !== undefined ? { summary: String(req.body.summary).trim().slice(0, 1200) } : {}),
+          ...(req.body?.page_count !== undefined
+            ? { page_count: Math.min(Math.max(Number(req.body.page_count) || 12, 1), 400) }
+            : {}),
+          ...(pdf_url_raw !== undefined ? { pdf_url: pdf_url_raw || undefined } : {})
+        };
+        list[idx] = next;
+        db.editions = list;
+        return next;
+      });
+      if (!edition) {
+        res.status(404).json({ ok: false, error: 'Édition introuvable.' });
+        return;
+      }
+      res.json({ ok: true, edition });
+    } catch (error) {
+      console.error('Update edition error:', error);
+      res.status(500).json({ ok: false, error: 'Erreur mise à jour édition.' });
+    }
+  });
+
+  app.delete('/api/editions/:id', (req, res) => {
+    try {
+      repository.mutate(db => {
+        db.editions = (db.editions || []).filter(e => e.id !== req.params.id);
+      });
+      res.json({ ok: true });
+    } catch (error) {
+      console.error('Delete edition error:', error);
+      res.status(500).json({ ok: false, error: 'Erreur suppression édition.' });
+    }
+  });
+
+  // ------------------------------------------------------------------
+  // YouTube RESISTE Live Feed & Emission Videos CRUD
+  // ------------------------------------------------------------------
+  app.get('/api/youtube/resiste', async (req, res) => {
+    try {
+      const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+      const payload = await fetchResisteYouTubeFeed(forceRefresh);
+      res.setHeader('Cache-Control', 'public, max-age=300');
+      res.json(payload);
+    } catch (error) {
+      console.error('YouTube RESISTE feed error:', error);
+      res.status(500).json({
+        ok: false,
+        videos: [],
+        error: 'Impossible de charger les vidéos YouTube RESISTE.'
+      });
+    }
+  });
+
+  app.post('/api/emission-videos', (req, res) => {
+    try {
+      const videoId = extractYouTubeVideoId(String(req.body?.videoId || req.body?.youtubeUrl || ''));
+      const title = String(req.body?.title || '').trim().slice(0, 240);
+      const validRubrics: EmissionRubricKey[] = [
+        'grand-format',
+        'cmon-crush',
+        'tranche-de-vie',
+        'temps-emploi'
+      ];
+      const rubricKeyRaw = String(req.body?.rubricKey || 'grand-format') as EmissionRubricKey;
+      const rubricKey = validRubrics.includes(rubricKeyRaw) ? rubricKeyRaw : 'grand-format';
+
+      if (!videoId || !title) {
+        res.status(400).json({
+          ok: false,
+          error: 'Veuillez saisir un lien ou identifiant YouTube valide ainsi qu’un titre.'
+        });
+        return;
+      }
+
+      const result = repository.mutate(db => {
+        const video: EmissionVideoItem = {
+          id: String(req.body?.id || `yt_${videoId}_${Date.now()}`).slice(0, 128),
+          show: EMISSION_SHOW_LABELS[rubricKey],
+          rubricKey,
+          title,
+          duration: String(req.body?.duration || 'YouTube RESISTE').trim().slice(0, 48),
+          guest: String(req.body?.guest || '').trim().slice(0, 140),
+          date: String(req.body?.date || new Date().toLocaleDateString('fr-FR')).trim().slice(0, 60),
+          publishedAt: String(req.body?.publishedAt || new Date().toISOString()).slice(0, 40),
+          views: Math.max(0, Math.round(Number(req.body?.views) || 0)),
+          videoId,
+          description: String(req.body?.description || '').trim().slice(0, 1500),
+          thumbnail: req.body?.thumbnail
+            ? String(req.body.thumbnail).trim().slice(0, 1000)
+            : `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`,
+          source: 'manual'
+        };
+        db.emissionVideos = [
+          video,
+          ...(db.emissionVideos || []).filter(v => v.id !== video.id && v.videoId !== video.videoId)
+        ];
+        const activity = addActivity(
+          db,
+          String(req.body?.actor || 'Rédaction'),
+          'a ajouté une vidéo RESISTE',
+          video.title,
+          'video'
+        );
+        return { video, activity };
+      });
+
+      res.json({ ok: true, ...result });
+    } catch (error) {
+      console.error('Create emission video error:', error);
+      res.status(500).json({ ok: false, error: 'Erreur ajout vidéo RESISTE.' });
+    }
+  });
+
+  app.delete('/api/emission-videos/:id', (req, res) => {
+    try {
+      repository.mutate(db => {
+        db.emissionVideos = (db.emissionVideos || []).filter(v => v.id !== req.params.id);
+      });
+      res.json({ ok: true });
+    } catch (error) {
+      console.error('Delete emission video error:', error);
+      res.status(500).json({ ok: false, error: 'Erreur suppression vidéo.' });
     }
   });
 

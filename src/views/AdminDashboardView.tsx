@@ -36,7 +36,9 @@ import {
   Upload,
   RefreshCw,
   Mail,
-  Database
+  Database,
+  Newspaper,
+  Youtube
 } from 'lucide-react';
 import { Article } from '../data/mockData';
 import {
@@ -59,10 +61,14 @@ import {
 import { isOwnerAdminEmail } from '../lib/authErrors';
 import { ConfirmModal } from '../components/ConfirmModal';
 import { FacebookSyncPanel } from '../components/FacebookSyncPanel';
+import { AdminKiosquePanel } from '../components/AdminKiosquePanel';
+import { AdminResisteVideosPanel } from '../components/AdminResisteVideosPanel';
 
 type AdminTab =
   | 'overview'
   | 'articles'
+  | 'kiosque'
+  | 'videos'
   | 'facebook'
   | 'categories'
   | 'media'
@@ -187,7 +193,15 @@ export function AdminDashboardView({ onNavigate, onSelectArticle }: AdminDashboa
   const [globalSearch, setGlobalSearch] = useState('');
 
   useEffect(() => {
-    const editorialTabs: AdminTab[] = ['overview', 'articles', 'categories', 'media', 'comments'];
+    const editorialTabs: AdminTab[] = [
+      'overview',
+      'articles',
+      'kiosque',
+      'videos',
+      'categories',
+      'media',
+      'comments'
+    ];
     if (!isAdmin && !editorialTabs.includes(activeTab)) {
       setActiveTab('overview');
     }
@@ -555,6 +569,8 @@ export function AdminDashboardView({ onNavigate, onSelectArticle }: AdminDashboa
   }[] = [
     { id: 'overview', label: 'Tableau de bord', icon: <LayoutDashboard className="w-4 h-4" /> },
     { id: 'articles', label: 'Articles', icon: <FileText className="w-4 h-4" />, badge: stats.pendingReviewCount || undefined },
+    { id: 'kiosque', label: 'Kiosque PDF', icon: <Newspaper className="w-4 h-4" /> },
+    { id: 'videos', label: 'Vidéos RESISTE', icon: <Youtube className="w-4 h-4" /> },
     { id: 'facebook', label: 'Sync Facebook', icon: <RefreshCw className="w-4 h-4" />, adminOnly: true },
     { id: 'categories', label: 'Catégories', icon: <FolderOpen className="w-4 h-4" /> },
     { id: 'media', label: 'Médias', icon: <ImageIcon className="w-4 h-4" /> },
@@ -1469,6 +1485,26 @@ export function AdminDashboardView({ onNavigate, onSelectArticle }: AdminDashboa
           )}
 
           {/* ============================================================== */}
+          {/* KIOSQUE PDF (ÉDITIONS DU JOURNAL — RÉDACTEURS & ADMINS)        */}
+          {/* ============================================================== */}
+          {activeTab === 'kiosque' && (
+            <AdminKiosquePanel
+              onAskConfirm={askConfirm}
+              onCloseConfirm={() => setConfirmState(s => ({ ...s, open: false }))}
+            />
+          )}
+
+          {/* ============================================================== */}
+          {/* VIDÉOS YOUTUBE RESISTE (FLUX AUTO + AJOUT RÉDACTION)           */}
+          {/* ============================================================== */}
+          {activeTab === 'videos' && (
+            <AdminResisteVideosPanel
+              onAskConfirm={askConfirm}
+              onCloseConfirm={() => setConfirmState(s => ({ ...s, open: false }))}
+            />
+          )}
+
+          {/* ============================================================== */}
           {/* 5. JOURNALISTES / ÉQUIPE                                       */}
           {/* ============================================================== */}
           {activeTab === 'journalists' && (
@@ -2332,7 +2368,7 @@ export function AdminDashboardView({ onNavigate, onSelectArticle }: AdminDashboa
                     <img
                       src={artForm.image_url}
                       alt="Aperçu de l’article"
-                      className="w-full h-full object-contain"
+                      className="w-full h-full object-cover object-center"
                     />
                     <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded bg-black/70 text-white text-[10px] font-bold">
                       Aperçu avant publication

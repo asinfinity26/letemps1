@@ -219,7 +219,7 @@ export function HomeView({
                         src={featuredArticle.image_url}
                         alt={featuredArticle.title}
                         aspectClassName="aspect-[16/10]"
-                        imgClassName="object-contain object-center"
+                        imgClassName="object-cover object-center"
                         className="border border-[#e3e0d6] dark:border-[#232a38] bg-[#e8eaee] dark:bg-[#121722]"
                       />
                       <figcaption className="text-[11px] text-[#6e747c] dark:text-slate-400 italic flex items-center justify-between">
@@ -332,7 +332,7 @@ export function HomeView({
                                 src={article.image_url}
                                 alt={article.title}
                                 aspectClassName="aspect-[16/10]"
-                                imgClassName="object-contain object-center"
+                                imgClassName="object-cover object-center"
                                 className="border border-[#e3e0d6] dark:border-[#232a38] bg-[#ece8df] dark:bg-[#121722]"
                               />
                             ) : (
@@ -567,7 +567,7 @@ export function HomeView({
                                   src={lead.image_url}
                                   alt={lead.title}
                                   aspectClassName="aspect-[4/3]"
-                                  imgClassName="object-contain object-center"
+                                  imgClassName="object-cover object-center"
                                   className="border border-[#e3e0d6] dark:border-[#232a38] bg-[#ece8df] dark:bg-[#121722]"
                                 />
                               ) : (
@@ -632,7 +632,7 @@ export function HomeView({
                                 src={article.image_url}
                                 alt={article.title}
                                 aspectClassName="aspect-[4/3]"
-                                imgClassName="object-contain object-center"
+                                imgClassName="object-cover object-center"
                                 className="border border-[#e3e0d6] dark:border-[#232a38] bg-[#ece8df] dark:bg-[#121722]"
                               />
                             </div>
@@ -698,7 +698,7 @@ export function HomeView({
                               src={article.image_url}
                               alt={article.title}
                               aspectClassName="aspect-[16/10]"
-                              imgClassName="object-contain object-center"
+                              imgClassName="object-cover object-center"
                               className="border border-[#e3e0d6] dark:border-[#232a38] bg-[#ece8df] dark:bg-[#121722]"
                             />
                           ) : (

@@ -3,9 +3,28 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useRef, useEffect } from 'react';
-import { Play, Calendar, Eye, Clock, Tv, Maximize2, X, ChevronRight, Sparkles, ExternalLink } from 'lucide-react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
+import {
+  Play,
+  Calendar,
+  Eye,
+  Clock,
+  Tv,
+  Maximize2,
+  X,
+  ChevronRight,
+  Sparkles,
+  ExternalLink,
+  RefreshCw,
+  Youtube
+} from 'lucide-react';
 import { MinimalVideoPlayer } from '../components/MinimalVideoPlayer';
+import { useNewsStore } from '../data/store';
+import {
+  RESISTE_CHANNEL_URL,
+  mergeEmissionVideos,
+  type EmissionVideoItem
+} from '../data/youtubeResiste';
 
 export const stripEmojis = (str: string): string => {
   if (!str) return '';
@@ -460,22 +479,51 @@ interface EmissionViewProps {
 }
 
 export function EmissionView({ initialCategory }: EmissionViewProps) {
+  const { emissionVideos, resisteLiveVideos, isSyncingResiste, refreshResisteVideos } = useNewsStore();
+
+  const mergedRubrics = useMemo<RubricConfig[]>(() => {
+    const seedItems: EmissionVideoItem[] = RUBRICS_EMISSIONS.flatMap(r =>
+      r.videos.map(v => ({ ...v, source: 'seed' as const }))
+    );
+    const mergedAll = mergeEmissionVideos(emissionVideos, resisteLiveVideos, seedItems);
+    return RUBRICS_EMISSIONS.map(rubric => ({
+      ...rubric,
+      videos: mergedAll.filter(v => v.rubricKey === rubric.key)
+    }));
+  }, [emissionVideos, resisteLiveVideos]);
+
+  const recentResisteVideos = useMemo<EmissionVideo[]>(() => {
+    const editorialPlayable = emissionVideos.filter(v => Boolean(v.videoId));
+    const combined = mergeEmissionVideos(editorialPlayable, resisteLiveVideos, []);
+    return combined.filter(v => Boolean(v.videoId)).slice(0, 12);
+  }, [emissionVideos, resisteLiveVideos]);
+
   const [selectedRubricKey, setSelectedRubricKey] = useState<string>(initialCategory || 'all');
-  const [currentEpisode, setCurrentEpisode] = useState<EmissionVideo>(RUBRICS_EMISSIONS[0].videos[0]);
+  const [currentEpisode, setCurrentEpisode] = useState<EmissionVideo>(
+    recentResisteVideos[0] || mergedRubrics[0].videos[0]
+  );
+  const [hasManualSelection, setHasManualSelection] = useState<boolean>(false);
   const [fullscreenEpisode, setFullscreenEpisode] = useState<EmissionVideo | null>(null);
   const theaterRef = useRef<HTMLDivElement>(null);
+
+  // Auto-select latest playable RESISTE video once live feed arrives (unless user already picked one)
+  useEffect(() => {
+    if (!hasManualSelection && !initialCategory && recentResisteVideos.length > 0) {
+      setCurrentEpisode(recentResisteVideos[0]);
+    }
+  }, [recentResisteVideos, hasManualSelection, initialCategory]);
 
   // Synchronize when initialCategory changes
   useEffect(() => {
     if (initialCategory) {
       const normalized = initialCategory.replace('emission:', '');
       setSelectedRubricKey(normalized);
-      const targetRubric = RUBRICS_EMISSIONS.find(r => r.key === normalized);
+      const targetRubric = mergedRubrics.find(r => r.key === normalized);
       if (targetRubric && targetRubric.videos.length > 0) {
         setCurrentEpisode(targetRubric.videos[0]);
       }
     }
-  }, [initialCategory]);
+  }, [initialCategory, mergedRubrics]);
 
   // ESC key handler for fullscreen modal
   useEffect(() => {
@@ -501,6 +549,7 @@ export function EmissionView({ initialCategory }: EmissionViewProps) {
   }, [fullscreenEpisode]);
 
   const handleSelectVideo = (video: EmissionVideo) => {
+    setHasManualSelection(true);
     setCurrentEpisode(video);
     if (theaterRef.current) {
       theaterRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -511,17 +560,27 @@ export function EmissionView({ initialCategory }: EmissionViewProps) {
 
   const handleFilterClick = (key: string) => {
     setSelectedRubricKey(key);
+    setHasManualSelection(true);
+    if (key === 'resiste-recent') {
+      if (recentResisteVideos.length > 0) {
+        setCurrentEpisode(recentResisteVideos[0]);
+      }
+      return;
+    }
     if (key !== 'all') {
-      const targetRubric = RUBRICS_EMISSIONS.find(r => r.key === key);
+      const targetRubric = mergedRubrics.find(r => r.key === key);
       if (targetRubric && targetRubric.videos.length > 0) {
         setCurrentEpisode(targetRubric.videos[0]);
       }
     }
   };
 
-  const displayedRubrics = selectedRubricKey === 'all' 
-    ? RUBRICS_EMISSIONS 
-    : RUBRICS_EMISSIONS.filter(r => r.key === selectedRubricKey);
+  const displayedRubrics =
+    selectedRubricKey === 'all'
+      ? mergedRubrics
+      : selectedRubricKey === 'resiste-recent'
+      ? []
+      : mergedRubrics.filter(r => r.key === selectedRubricKey);
 
   return (
     <div className="space-y-8 sm:space-y-12 pb-20">
@@ -639,6 +698,7 @@ export function EmissionView({ initialCategory }: EmissionViewProps) {
 
             <div className="flex flex-wrap items-center gap-2 pt-1">
               <button
+                type="button"
                 onClick={() => handleFilterClick('all')}
                 className={`px-4 py-2 text-xs font-bold transition-colors cursor-pointer rounded-sm ${
                   selectedRubricKey === 'all'
@@ -648,6 +708,21 @@ export function EmissionView({ initialCategory }: EmissionViewProps) {
               >
                 Toutes les émissions
               </button>
+
+              {recentResisteVideos.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => handleFilterClick('resiste-recent')}
+                  className={`px-4 py-2 text-xs font-bold transition-colors cursor-pointer rounded-sm inline-flex items-center gap-1.5 ${
+                    selectedRubricKey === 'resiste-recent'
+                      ? 'bg-red-600 text-white ring-1 ring-white'
+                      : 'bg-red-600/90 hover:bg-red-600 text-white'
+                  }`}
+                >
+                  <Youtube className="w-3.5 h-3.5" />
+                  <span>YouTube RESISTE ({recentResisteVideos.length})</span>
+                </button>
+              )}
 
               <button
                 onClick={() => handleFilterClick('grand-format')}
@@ -790,6 +865,128 @@ export function EmissionView({ initialCategory }: EmissionViewProps) {
         </div>
 
         {/* ======================================================== */}
+        {/* DERNIÈRES VIDÉOS DE LA CHAÎNE YOUTUBE RESISTE            */}
+        {/* ======================================================== */}
+        {(selectedRubricKey === 'all' || selectedRubricKey === 'resiste-recent') &&
+          recentResisteVideos.length > 0 && (
+            <section
+              id="resiste-recent"
+              data-testid="resiste-recent-section"
+              className="space-y-4 sm:space-y-6 scroll-mt-20"
+            >
+              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b-2 border-[#111315] dark:border-[#364155] pb-4">
+                <div className="space-y-1">
+                  <div className="inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.2em] text-red-600 dark:text-red-400">
+                    <Youtube className="w-4 h-4" />
+                    <span>Flux Officiel · Chaîne YouTube RESISTE</span>
+                  </div>
+                  <h3 className="font-serif text-2xl sm:text-3xl font-bold text-[#111315] dark:text-[#f4f2ed]">
+                    Vidéos récentes de la chaîne RESISTE
+                  </h3>
+                </div>
+
+                <div className="flex items-center gap-2.5 self-start sm:self-auto">
+                  <button
+                    type="button"
+                    onClick={() => void refreshResisteVideos(true)}
+                    disabled={isSyncingResiste}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-sm border border-[#e3e0d6] dark:border-[#232a38] bg-white dark:bg-[#121722] hover:border-[#277898] text-xs font-bold text-[#111315] dark:text-slate-200 transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${isSyncingResiste ? 'animate-spin' : ''}`} />
+                    <span>Actualiser</span>
+                  </button>
+                  <a
+                    href={RESISTE_CHANNEL_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-sm bg-red-600 hover:bg-red-700 text-white text-xs font-bold uppercase tracking-wider transition-colors"
+                  >
+                    <span>Chaîne YouTube</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
+                {recentResisteVideos.slice(0, selectedRubricKey === 'resiste-recent' ? 12 : 6).map(video => {
+                  const isCurrent = currentEpisode.id === video.id;
+                  const cleanVideoTitle = stripEmojis(video.title);
+                  return (
+                    <article
+                      key={`live-${video.id}`}
+                      data-testid="resiste-live-video-card"
+                      onClick={() => handleSelectVideo(video)}
+                      className={`group border overflow-hidden flex flex-col justify-between transition-colors cursor-pointer ${
+                        isCurrent
+                          ? 'border-[#277898] ring-1 ring-[#277898] bg-[#f3f1ec] dark:bg-[#171d29]'
+                          : 'border-[#e3e0d6] dark:border-[#232a38] bg-white dark:bg-[#121722] hover:border-[#277898]/60'
+                      }`}
+                    >
+                      <div className="space-y-3">
+                        <div className="relative aspect-[16/9] bg-[#111620] overflow-hidden">
+                          <img
+                            src={video.thumbnail}
+                            alt={cleanVideoTitle}
+                            className="w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-105"
+                            loading="lazy"
+                            onError={e => {
+                              if (video.videoId) {
+                                (e.target as HTMLImageElement).src = `https://img.youtube.com/vi/${video.videoId}/hqdefault.jpg`;
+                              }
+                            }}
+                          />
+                          <div className="absolute inset-0 bg-black/25 group-hover:bg-black/10 transition-colors flex items-center justify-center">
+                            <div className="w-11 h-11 rounded-full bg-red-600/90 text-white flex items-center justify-center shadow-xl group-hover:bg-red-600 group-hover:scale-110 transition-all duration-300">
+                              <Play className="w-5 h-5 fill-white ml-0.5" />
+                            </div>
+                          </div>
+                          <span className="absolute top-2 left-2 bg-red-600 text-white text-[10px] font-bold uppercase tracking-wider px-2 py-0.5">
+                            RESISTE
+                          </span>
+                          {isCurrent && (
+                            <span className="absolute bottom-2 left-2 bg-[#277898] text-white text-[10px] font-bold uppercase px-2 py-0.5">
+                              En lecture
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="px-4 py-1 space-y-1.5">
+                          <div className="flex items-center justify-between gap-2 text-[11px]">
+                            <span className="font-bold uppercase tracking-[0.12em] text-[#277898] dark:text-[#53b4d8]">
+                              {video.show}
+                            </span>
+                            <span className="text-[#6e747c] dark:text-slate-400">{video.date}</span>
+                          </div>
+                          <h4 className="font-serif text-sm sm:text-base font-bold text-[#111315] dark:text-[#f4f2ed] group-hover:text-[#277898] dark:group-hover:text-[#53b4d8] transition-colors line-clamp-2 leading-snug">
+                            {cleanVideoTitle}
+                          </h4>
+                        </div>
+                      </div>
+
+                      <div className="px-4 py-3 border-t border-[#e3e0d6] dark:border-[#232a38] flex items-center justify-between text-xs text-[#6e747c] dark:text-slate-400 mt-2">
+                        <button
+                          type="button"
+                          onClick={e => {
+                            e.stopPropagation();
+                            setFullscreenEpisode(video);
+                          }}
+                          className="px-2.5 py-1 rounded-sm bg-[#f3f1ec] dark:bg-[#1a2130] hover:bg-[#e3e0d6] dark:hover:bg-[#232a38] text-[#111315] dark:text-slate-200 text-[11px] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+                        >
+                          <Maximize2 className="w-3 h-3" />
+                          <span>Plein écran</span>
+                        </button>
+                        <span className="font-bold text-[#277898] dark:text-[#53b4d8] inline-flex items-center gap-1">
+                          Regarder <ChevronRight className="w-3.5 h-3.5" />
+                        </span>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+        {/* ======================================================== */}
         {/* LES RUBRIQUES D'ÉMISSIONS SÉLECTIONNÉES                 */}
         {/* ======================================================== */}
         <div className="space-y-10 sm:space-y-16">
@@ -876,9 +1073,7 @@ export function EmissionView({ initialCategory }: EmissionViewProps) {
                           <img
                             src={video.thumbnail}
                             alt={cleanVideoTitle}
-                            className={`w-full h-full ${
-                              video.videoId ? 'object-cover' : 'object-contain bg-[#111620]'
-                            } transition-transform duration-500 group-hover:scale-105`}
+                            className="w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-105"
                             loading="lazy"
                             onError={(e) => {
                               if (video.videoId) {

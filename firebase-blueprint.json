@@ -248,11 +248,50 @@
         "timestamp": { "type": "string", "maxLength": 64 },
         "type": {
           "type": "string",
-          "enum": ["article", "comment", "media", "subscriber", "category", "journalist", "offer", "payment"]
+          "enum": ["article", "comment", "media", "subscriber", "category", "journalist", "offer", "payment", "edition", "video"]
         },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "actor", "action", "target", "timestamp", "type", "createdAt"]
+    },
+    "Edition": {
+      "title": "Edition",
+      "description": "Édition du Kiosque PDF (couverture et lien PDF gérés par les rédacteurs et administrateurs).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "number": { "type": "integer" },
+        "date": { "type": "string", "minLength": 4, "maxLength": 64 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "cover_image_url": { "type": "string", "minLength": 1, "maxLength": 450000 },
+        "pdf_url": { "type": "string", "maxLength": 1000 },
+        "page_count": { "type": "integer" },
+        "summary": { "type": "string", "maxLength": 1500 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "number", "date", "title", "cover_image_url", "page_count", "summary"]
+    },
+    "EmissionVideo": {
+      "title": "EmissionVideo",
+      "description": "Vidéo YouTube RESISTE affichée dans la rubrique Émissions & Vidéos.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "show": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "rubricKey": { "type": "string", "enum": ["grand-format", "cmon-crush", "tranche-de-vie", "temps-emploi"] },
+        "title": { "type": "string", "minLength": 2, "maxLength": 240 },
+        "duration": { "type": "string", "maxLength": 64 },
+        "guest": { "type": "string", "maxLength": 200 },
+        "date": { "type": "string", "maxLength": 64 },
+        "publishedAt": { "type": "string", "maxLength": 64 },
+        "views": { "type": "integer" },
+        "videoId": { "type": "string", "maxLength": 32 },
+        "description": { "type": "string", "maxLength": 1500 },
+        "thumbnail": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "source": { "type": "string", "enum": ["youtube_rss", "manual", "seed"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "show", "rubricKey", "title", "duration", "guest", "date", "views", "videoId", "description", "thumbnail"]
     },
     "AdminMember": {
       "title": "AdminMember",
@@ -305,6 +344,14 @@
     "/media_items/{mediaId}": {
       "schema": { "$ref": "#/entities/MediaItem" },
       "description": "Bibliothèque média éditoriale (lecture publique, gestion par les administrateurs)."
+    },
+    "/editions/{editionId}": {
+      "schema": { "$ref": "#/entities/Edition" },
+      "description": "Éditions du Kiosque PDF (lecture publique, gestion par les rédacteurs et administrateurs)."
+    },
+    "/emission_videos/{videoId}": {
+      "schema": { "$ref": "#/entities/EmissionVideo" },
+      "description": "Vidéos YouTube RESISTE de la rubrique Émissions (lecture publique, gestion par les rédacteurs et administrateurs)."
     },
     "/subscription_offers/{offerId}": {
       "schema": { "$ref": "#/entities/SubscriptionOffer" },

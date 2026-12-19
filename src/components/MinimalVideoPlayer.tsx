@@ -102,7 +102,7 @@ export function MinimalVideoPlayer({
         <img
           src={thumbnail}
           alt={title}
-          className="w-full h-full object-contain bg-slate-950"
+          className="w-full h-full object-cover object-center bg-slate-950"
           loading="lazy"
         />
 

@@ -6,7 +6,8 @@
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
-import type { Article } from '../data/mockData.ts';
+import { INITIAL_EDITIONS, type Article, type Edition } from '../data/mockData.ts';
+import type { EmissionVideoItem } from '../data/youtubeResiste.ts';
 import type {
   CategoryItem,
   CommentItem,
@@ -44,6 +45,8 @@ export const CURRENT_SEED_VERSION = 4;
 export interface PersistedDatabase {
   seedVersion?: number;
   articles: Article[];
+  editions: Edition[];
+  emissionVideos: EmissionVideoItem[];
   users: StoredUserRecord[];
   guestAccesses: GuestAccess[];
   journalists: Journalist[];
@@ -105,6 +108,8 @@ function createInitialDatabase(): PersistedDatabase {
   return {
     seedVersion: CURRENT_SEED_VERSION,
     articles: SEED_ARTICLES.map(a => ({ ...a })),
+    editions: INITIAL_EDITIONS.map(e => ({ ...e })),
+    emissionVideos: [],
     users: SEED_USERS.map(u => {
       const { password, ...rest } = u;
       return {
@@ -223,6 +228,11 @@ export class FileRepository {
         this.state = {
           seedVersion: CURRENT_SEED_VERSION,
           articles,
+          editions:
+            Array.isArray(parsed.editions) && parsed.editions.length > 0
+              ? parsed.editions
+              : defaults.editions,
+          emissionVideos: Array.isArray(parsed.emissionVideos) ? parsed.emissionVideos : [],
           users: normalizedUsers,
           guestAccesses: Array.isArray(parsed.guestAccesses) ? parsed.guestAccesses : [],
           journalists: Array.isArray(parsed.journalists) && parsed.journalists.length > 0 ? parsed.journalists : defaults.journalists,

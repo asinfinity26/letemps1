@@ -6,6 +6,13 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import { Article, Edition, INITIAL_EDITIONS } from './mockData';
 import {
+  EMISSION_SHOW_LABELS,
+  extractYouTubeVideoId,
+  isSafeEditionPdfUrl,
+  type EmissionRubricKey,
+  type EmissionVideoItem
+} from './youtubeResiste';
+import {
   ArticleStatus,
   CategoryItem,
   CommentItem,
@@ -69,6 +76,8 @@ import {
   deleteAdminArticleInFirestore,
   deleteAdminCategoryInFirestore,
   deleteAdminContactMessageInFirestore,
+  deleteAdminEditionInFirestore,
+  deleteAdminEmissionVideoInFirestore,
   deleteAdminJournalistInFirestore,
   deleteAdminMediaInFirestore,
   deleteAuthenticatedUserProfileFromFirestore,
@@ -87,6 +96,8 @@ import {
   syncAdminArticleToFirestore,
   syncAdminCategoryToFirestore,
   syncAdminCommentToFirestore,
+  syncAdminEditionToFirestore,
+  syncAdminEmissionVideoToFirestore,
   syncAdminJournalistToFirestore,
   syncAdminMediaToFirestore,
   syncAdminOfferToFirestore,
@@ -278,6 +289,10 @@ interface NewsStoreContextValue {
   articles: Article[];
   publishedArticles: Article[];
   editions: Edition[];
+  emissionVideos: EmissionVideoItem[];
+  resisteLiveVideos: EmissionVideoItem[];
+  isSyncingResiste: boolean;
+  resisteLastSyncedAt: string | null;
   users: UserAccount[];
   readers: UserAccount[];
   currentUser: UserAccount | null;
@@ -347,6 +362,25 @@ interface NewsStoreContextValue {
   // Media CRUD
   addMedia: (data: { title: string; url: string; type: 'image' | 'video' }) => MediaItem;
   deleteMedia: (id: string) => void;
+
+  // Kiosque Editions CRUD (Éditorial)
+  addEdition: (data: Omit<Edition, 'id'>) => { ok: boolean; edition?: Edition; error?: string };
+  updateEdition: (id: string, patch: Partial<Edition>) => { ok: boolean; error?: string };
+  deleteEdition: (id: string) => void;
+
+  // YouTube RESISTE Videos & Editorial CRUD
+  refreshResisteVideos: (force?: boolean) => Promise<void>;
+  addEmissionVideo: (data: {
+    youtubeUrl: string;
+    title: string;
+    rubricKey: EmissionRubricKey;
+    guest?: string;
+    date?: string;
+    description?: string;
+    thumbnail?: string;
+    duration?: string;
+  }) => { ok: boolean; video?: EmissionVideoItem; error?: string };
+  deleteEmissionVideo: (id: string) => void;
 
   // Comments & Moderation
   submitComment: (payload: {
@@ -446,7 +480,11 @@ const NewsStoreContext = createContext<NewsStoreContextValue | null>(null);
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [articles, setArticles] = useState<Article[]>(SEED_ARTICLES);
-  const [editions] = useState<Edition[]>(INITIAL_EDITIONS);
+  const [editions, setEditions] = useState<Edition[]>(INITIAL_EDITIONS);
+  const [emissionVideos, setEmissionVideos] = useState<EmissionVideoItem[]>([]);
+  const [resisteLiveVideos, setResisteLiveVideos] = useState<EmissionVideoItem[]>([]);
+  const [isSyncingResiste, setIsSyncingResiste] = useState<boolean>(false);
+  const [resisteLastSyncedAt, setResisteLastSyncedAt] = useState<string | null>(null);
   const [users, setUsers] = useState<UserAccount[]>(SEED_USERS);
   const [currentUserId, setCurrentUserId] = useState<string | null>(() =>
     readSessionStorage<string | null>(SESSION_KEYS.CURRENT_USER_ID, null)
@@ -511,6 +549,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       if (apiResult?.ok && apiResult.data) {
         const data = apiResult.data;
         if (Array.isArray(data.articles)) setArticles(data.articles as Article[]);
+        if (Array.isArray(data.editions) && data.editions.length > 0) {
+          setEditions(
+            [...(data.editions as Edition[])].sort(
+              (a, b) => b.date.localeCompare(a.date) || Number(b.number) - Number(a.number)
+            )
+          );
+        }
+        if (Array.isArray(data.emissionVideos)) {
+          setEmissionVideos(data.emissionVideos as EmissionVideoItem[]);
+        }
         if (Array.isArray(data.users)) {
           setUsers(prev => {
             const map = new Map(prev.map(u => [u.id, u]));
@@ -605,6 +653,24 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           const map = new Map(prev.map(c => [c.id, c]));
           cloudCatalog.comments.forEach(c => map.set(c.id, c));
           return Array.from(map.values());
+        });
+      }
+      if (cloudCatalog.editions && cloudCatalog.editions.length > 0) {
+        setEditions(prev => {
+          const map = new Map(prev.map(e => [e.id, e]));
+          cloudCatalog.editions.forEach(e => map.set(e.id, e));
+          return Array.from(map.values()).sort(
+            (a, b) => b.date.localeCompare(a.date) || Number(b.number) - Number(a.number)
+          );
+        });
+      }
+      if (cloudCatalog.emissionVideos && cloudCatalog.emissionVideos.length > 0) {
+        setEmissionVideos(prev => {
+          const map = new Map(prev.map(v => [v.id, v]));
+          cloudCatalog.emissionVideos.forEach(v => map.set(v.id, v));
+          return Array.from(map.values()).sort((a, b) =>
+            (b.publishedAt || '').localeCompare(a.publishedAt || '')
+          );
         });
       }
     } catch (err) {
@@ -1551,6 +1617,226 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       void fetch(`/api/media/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {});
       void deleteAdminMediaInFirestore(id);
       addToast('Média supprimé.', 'info');
+    },
+    [pushActivity, addToast]
+  );
+
+  // Kiosque Editions CRUD (Rédacteurs & Administrateurs)
+  const addEdition = useCallback(
+    (data: Omit<Edition, 'id'>) => {
+      const title = data.title.trim();
+      const number = Number(data.number);
+      const cover_image_url = data.cover_image_url.trim();
+      const pdf_url = data.pdf_url ? data.pdf_url.trim() : '';
+
+      if (!title || !Number.isFinite(number) || number <= 0 || !cover_image_url) {
+        return {
+          ok: false,
+          error: 'Veuillez renseigner le titre, un numéro valide et l’image de couverture.'
+        };
+      }
+      if (pdf_url && !isSafeEditionPdfUrl(pdf_url)) {
+        return {
+          ok: false,
+          error: 'Le lien PDF doit être une adresse HTTPS valide (ex. Google Drive).'
+        };
+      }
+
+      const edition: Edition = {
+        id: 'ed_' + Date.now(),
+        title,
+        number: Math.round(number),
+        date: data.date.trim() || new Date().toISOString().split('T')[0],
+        cover_image_url,
+        summary: data.summary.trim(),
+        page_count: Math.min(Math.max(Number(data.page_count) || 12, 1), 400),
+        ...(pdf_url ? { pdf_url } : {})
+      };
+
+      setEditions(prev =>
+        [edition, ...prev.filter(e => e.id !== edition.id)].sort(
+          (a, b) => b.date.localeCompare(a.date) || Number(b.number) - Number(a.number)
+        )
+      );
+      pushActivity('a ajouté une édition au Kiosque', `${edition.title} N°${edition.number}`, 'edition');
+      void fetch('/api/editions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...edition, actor: currentUser?.name || 'Rédaction' })
+      }).catch(() => {});
+      void syncAdminEditionToFirestore(edition);
+      addToast(`Édition N°${edition.number} ajoutée au Kiosque.`, 'success');
+      return { ok: true, edition };
+    },
+    [currentUser, pushActivity, addToast]
+  );
+
+  const updateEdition = useCallback(
+    (id: string, patch: Partial<Edition>) => {
+      const cleanPdf = patch.pdf_url !== undefined ? patch.pdf_url.trim() : undefined;
+      if (cleanPdf && !isSafeEditionPdfUrl(cleanPdf)) {
+        return {
+          ok: false,
+          error: 'Le lien PDF doit être une adresse HTTPS valide (ex. Google Drive).'
+        };
+      }
+
+      setEditions(prev =>
+        prev
+          .map(e => {
+            if (e.id !== id) return e;
+            const next: Edition = {
+              ...e,
+              ...patch,
+              ...(cleanPdf !== undefined ? { pdf_url: cleanPdf || undefined } : {})
+            };
+            pushActivity('a modifié une édition du Kiosque', `${next.title} N°${next.number}`, 'edition');
+            void syncAdminEditionToFirestore(next);
+            return next;
+          })
+          .sort((a, b) => b.date.localeCompare(a.date) || Number(b.number) - Number(a.number))
+      );
+      void fetch(`/api/editions/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch)
+      }).catch(() => {});
+      addToast('Édition du Kiosque mise à jour.', 'success');
+      return { ok: true };
+    },
+    [pushActivity, addToast]
+  );
+
+  const deleteEdition = useCallback(
+    (id: string) => {
+      setEditions(prev => {
+        const target = prev.find(e => e.id === id);
+        if (target) {
+          pushActivity('a retiré une édition du Kiosque', `${target.title} N°${target.number}`, 'edition');
+        }
+        return prev.filter(e => e.id !== id);
+      });
+      void fetch(`/api/editions/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {});
+      void deleteAdminEditionInFirestore(id);
+      addToast('Édition retirée du Kiosque.', 'info');
+    },
+    [pushActivity, addToast]
+  );
+
+  // YouTube RESISTE Live Feed & Editorial Videos CRUD
+  const refreshResisteVideos = useCallback(
+    async (force = false) => {
+      setIsSyncingResiste(true);
+      try {
+        const qs = force ? '?refresh=1' : '';
+        const res = await tryFetchJson<{
+          ok?: boolean;
+          videos?: EmissionVideoItem[];
+          fetchedAt?: string;
+          error?: string;
+        }>(`/api/youtube/resiste${qs}`);
+        if (res?.ok && res.data?.ok && Array.isArray(res.data.videos)) {
+          setResisteLiveVideos(res.data.videos);
+          setResisteLastSyncedAt(res.data.fetchedAt || new Date().toISOString());
+          if (force) {
+            addToast(
+              `${res.data.videos.length} vidéos récentes synchronisées depuis YouTube RESISTE.`,
+              'success'
+            );
+          }
+        } else if (force) {
+          addToast(
+            res?.data?.error || 'Impossible de joindre le flux YouTube RESISTE pour le moment.',
+            'error'
+          );
+        }
+      } finally {
+        setIsSyncingResiste(false);
+      }
+    },
+    [addToast]
+  );
+
+  useEffect(() => {
+    void refreshResisteVideos(false);
+  }, [refreshResisteVideos]);
+
+  const addEmissionVideo = useCallback(
+    (data: {
+      youtubeUrl: string;
+      title: string;
+      rubricKey: EmissionRubricKey;
+      guest?: string;
+      date?: string;
+      description?: string;
+      thumbnail?: string;
+      duration?: string;
+    }) => {
+      const videoId = extractYouTubeVideoId(data.youtubeUrl);
+      const title = data.title.trim();
+      if (!videoId) {
+        return {
+          ok: false,
+          error: 'Lien ou identifiant YouTube invalide. Collez un lien youtube.com ou youtu.be.'
+        };
+      }
+      if (!title) {
+        return {
+          ok: false,
+          error: 'Veuillez saisir le titre de la vidéo.'
+        };
+      }
+
+      const nowIso = new Date().toISOString();
+      const video: EmissionVideoItem = {
+        id: `yt_${videoId}_${Date.now()}`,
+        show: EMISSION_SHOW_LABELS[data.rubricKey],
+        rubricKey: data.rubricKey,
+        title,
+        duration: data.duration?.trim() || 'YouTube RESISTE',
+        guest: data.guest?.trim() || '',
+        date:
+          data.date?.trim() ||
+          new Date().toLocaleDateString('fr-FR', {
+            day: 'numeric',
+            month: 'long',
+            year: 'numeric'
+          }),
+        publishedAt: nowIso,
+        views: 0,
+        videoId,
+        description: data.description?.trim() || '',
+        thumbnail: data.thumbnail?.trim() || `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`,
+        source: 'manual'
+      };
+
+      setEmissionVideos(prev => [
+        video,
+        ...prev.filter(v => v.id !== video.id && v.videoId !== video.videoId)
+      ]);
+      pushActivity('a ajouté une vidéo YouTube RESISTE', video.title, 'video');
+      void fetch('/api/emission-videos', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...video, actor: currentUser?.name || 'Rédaction' })
+      }).catch(() => {});
+      void syncAdminEmissionVideoToFirestore(video);
+      addToast('Vidéo ajoutée à la rubrique Émissions.', 'success');
+      return { ok: true, video };
+    },
+    [currentUser, pushActivity, addToast]
+  );
+
+  const deleteEmissionVideo = useCallback(
+    (id: string) => {
+      setEmissionVideos(prev => {
+        const target = prev.find(v => v.id === id);
+        if (target) pushActivity('a retiré une vidéo RESISTE', target.title, 'video');
+        return prev.filter(v => v.id !== id);
+      });
+      void fetch(`/api/emission-videos/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {});
+      void deleteAdminEmissionVideoInFirestore(id);
+      addToast('Vidéo retirée de la sélection éditoriale.', 'info');
     },
     [pushActivity, addToast]
   );
@@ -2818,7 +3104,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         categories,
         offers,
         media,
-        journalists
+        journalists,
+        editions,
+        emissionVideos
       });
       if (summary.ok) {
         addToast(
@@ -2832,12 +3120,16 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setIsSyncingCloud(false);
     }
-  }, [articles, categories, offers, media, journalists, addToast]);
+  }, [articles, categories, offers, media, journalists, editions, emissionVideos, addToast]);
 
   const value: NewsStoreContextValue = {
     articles,
     publishedArticles,
     editions,
+    emissionVideos,
+    resisteLiveVideos,
+    isSyncingResiste,
+    resisteLastSyncedAt,
     users,
     readers,
     currentUser,
@@ -2885,6 +3177,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     deleteCategory,
     addMedia,
     deleteMedia,
+    addEdition,
+    updateEdition,
+    deleteEdition,
+    refreshResisteVideos,
+    addEmissionVideo,
+    deleteEmissionVideo,
     submitComment,
     moderateComment,
     deleteComment,

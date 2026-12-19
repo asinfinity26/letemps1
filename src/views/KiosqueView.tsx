@@ -4,10 +4,11 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { Download, Check, ArrowRight, Newspaper } from 'lucide-react';
+import { ArrowRight, Newspaper, Maximize2, Clock } from 'lucide-react';
 import { Edition, REVUE_DE_PRESSE_COVERS } from '../data/mockData';
 import { formatDateFr } from '../data/store';
 import { EditorialReveal } from '../components/EditorialMotion';
+import { ImageLightbox } from '../components/ImageLightbox';
 
 interface KiosqueViewProps {
   editions: Edition[];
@@ -17,8 +18,7 @@ interface KiosqueViewProps {
 
 export function KiosqueView({ editions, onNavigate, onSelectArticle }: KiosqueViewProps) {
   const [selectedEdition, setSelectedEdition] = useState<Edition>(editions[0]);
-  const [downloadingId, setDownloadingId] = useState<string | null>(null);
-  const [downloadSuccess, setDownloadSuccess] = useState<string | null>(null);
+  const [lightboxCover, setLightboxCover] = useState<{ src: string; alt: string; caption?: string } | null>(null);
 
   useEffect(() => {
     if (editions.length > 0 && (!selectedEdition || !editions.some(e => e.id === selectedEdition.id))) {
@@ -26,16 +26,15 @@ export function KiosqueView({ editions, onNavigate, onSelectArticle }: KiosqueVi
     }
   }, [editions, selectedEdition]);
 
-  const handleDownload = (edition: Edition) => {
-    setDownloadingId(edition.id);
-    setTimeout(() => {
-      setDownloadingId(null);
-      setDownloadSuccess(edition.id);
-      setTimeout(() => setDownloadSuccess(null), 3000);
-    }, 1200);
-  };
-
   if (!selectedEdition) return null;
+
+  const openCoverLightbox = (edition: Edition) => {
+    setLightboxCover({
+      src: edition.cover_image_url,
+      alt: `${edition.title} — N° ${edition.number}`,
+      caption: `${edition.title} · N° ${edition.number} (${formatDateFr(edition.date)}) — ${edition.page_count} pages`
+    });
+  };
 
   return (
     <div className="w-full sm:max-w-7xl sm:mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-12">
@@ -46,14 +45,15 @@ export function KiosqueView({ editions, onNavigate, onSelectArticle }: KiosqueVi
             Kiosque Numérique
           </span>
           <h1 className="font-serif text-3xl sm:text-5xl font-bold text-[#111315] dark:text-[#f4f2ed] tracking-tight mt-1">
-            Les Éditions PDF du Temps
+            Les Éditions du Temps
           </h1>
           <p className="text-sm text-[#4b5159] dark:text-slate-300 mt-2 max-w-2xl leading-relaxed">
-            Consultez et téléchargez les dernières Unes du quotidien Le Temps et de l’édition Le Temps Week-end en haute définition.
+            Consultez les dernières Unes du quotidien Le Temps et de l’édition Le Temps Week-end en haute définition. Cliquez sur une couverture pour l’agrandir en entier.
           </p>
         </div>
 
         <button
+          type="button"
           onClick={() => onNavigate('abonnement')}
           className="px-5 py-2.5 rounded-sm bg-[#277898] hover:bg-[#111315] dark:hover:bg-[#358cae] text-white font-bold text-xs uppercase tracking-[0.14em] transition-colors cursor-pointer self-start md:self-auto"
         >
@@ -65,13 +65,23 @@ export function KiosqueView({ editions, onNavigate, onSelectArticle }: KiosqueVi
       <EditorialReveal>
         <div className="bg-[#111620] text-[#f4f2ed] p-6 sm:p-10 border border-[#232a38] grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
           <div className="lg:col-span-5 flex flex-col items-center">
-            <div className="relative max-w-sm w-full aspect-[3/4] bg-[#171d29] overflow-hidden shadow-2xl border border-white/15">
+            <button
+              type="button"
+              onClick={() => openCoverLightbox(selectedEdition)}
+              data-testid="kiosque-featured-cover-btn"
+              className="group relative max-w-sm w-full aspect-[3/4] bg-[#171d29] overflow-hidden shadow-2xl border border-white/15 cursor-zoom-in"
+              title="Cliquer pour agrandir la Une en entier"
+            >
               <img
                 src={selectedEdition.cover_image_url}
                 alt={selectedEdition.title}
-                className="w-full h-full object-contain"
+                className="w-full h-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.02]"
               />
-            </div>
+              <span className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm bg-black/80 text-white text-[11px] font-sans font-bold uppercase tracking-wider backdrop-blur-sm border border-white/20">
+                <Maximize2 className="w-3.5 h-3.5" />
+                <span>Agrandir la Une</span>
+              </span>
+            </button>
           </div>
 
           <div className="lg:col-span-7 space-y-6">
@@ -86,33 +96,25 @@ export function KiosqueView({ editions, onNavigate, onSelectArticle }: KiosqueVi
                 {selectedEdition.summary}
               </p>
               <span className="text-xs text-slate-400 font-mono block">
-                {selectedEdition.page_count} pages · Format PDF Haute Définition
+                {selectedEdition.page_count} pages · Format Journal Haute Définition
               </span>
             </div>
 
-            <div className="pt-2">
+            <div className="pt-2 flex flex-col sm:flex-row sm:items-center gap-4">
               <button
-                onClick={() => handleDownload(selectedEdition)}
-                disabled={downloadingId === selectedEdition.id}
-                className="w-full sm:w-auto px-7 py-3.5 rounded-sm bg-[#277898] hover:bg-[#358cae] text-white font-bold text-xs uppercase tracking-[0.15em] transition-colors flex items-center justify-center space-x-3 cursor-pointer disabled:opacity-50"
+                type="button"
+                onClick={() => openCoverLightbox(selectedEdition)}
+                data-testid="kiosque-enlarge-btn"
+                className="w-full sm:w-auto px-7 py-3.5 rounded-sm bg-[#277898] hover:bg-[#358cae] text-white font-bold text-xs uppercase tracking-[0.15em] transition-colors flex items-center justify-center space-x-2.5 cursor-pointer"
               >
-                {downloadingId === selectedEdition.id ? (
-                  <>
-                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                    <span>Téléchargement en cours...</span>
-                  </>
-                ) : downloadSuccess === selectedEdition.id ? (
-                  <>
-                    <Check className="w-4 h-4 text-emerald-300" />
-                    <span>PDF téléchargé avec succès</span>
-                  </>
-                ) : (
-                  <>
-                    <Download className="w-4 h-4" />
-                    <span>Télécharger l’édition complète</span>
-                  </>
-                )}
+                <Maximize2 className="w-4 h-4" />
+                <span>Agrandir la Une</span>
               </button>
+
+              <div className="inline-flex items-center gap-2 px-4 py-2.5 rounded-sm border border-white/15 bg-white/5 text-xs text-slate-300">
+                <Clock className="w-4 h-4 text-[#53b4d8] shrink-0" />
+                <span>Version PDF bientôt disponible</span>
+              </div>
             </div>
           </div>
         </div>
@@ -145,7 +147,7 @@ export function KiosqueView({ editions, onNavigate, onSelectArticle }: KiosqueVi
                   <img
                     src={ed.cover_image_url}
                     alt={ed.title}
-                    className="w-full h-full object-contain group-hover:scale-[1.03] transition-transform duration-500"
+                    className="w-full h-full object-cover object-top group-hover:scale-[1.03] transition-transform duration-500"
                   />
                 </div>
                 <div>
@@ -159,14 +161,15 @@ export function KiosqueView({ editions, onNavigate, onSelectArticle }: KiosqueVi
               </div>
 
               <button
-                onClick={(e) => {
+                type="button"
+                onClick={e => {
                   e.stopPropagation();
-                  handleDownload(ed);
+                  openCoverLightbox(ed);
                 }}
                 className="mt-4 w-full py-2 rounded-sm bg-[#f3f1ec] dark:bg-[#1a2130] hover:bg-[#277898] dark:hover:bg-[#277898] text-[#111315] dark:text-slate-200 hover:text-white font-bold text-[11px] uppercase tracking-[0.12em] transition-colors flex items-center justify-center space-x-1.5 cursor-pointer"
               >
-                <Download className="w-3.5 h-3.5" />
-                <span>Télécharger</span>
+                <Maximize2 className="w-3.5 h-3.5" />
+                <span>Agrandir la Une</span>
               </button>
             </div>
           ))}
@@ -199,7 +202,7 @@ export function KiosqueView({ editions, onNavigate, onSelectArticle }: KiosqueVi
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          {REVUE_DE_PRESSE_COVERS.map((cover) => (
+          {REVUE_DE_PRESSE_COVERS.map(cover => (
             <article
               key={cover.id}
               onClick={() =>
@@ -214,7 +217,7 @@ export function KiosqueView({ editions, onNavigate, onSelectArticle }: KiosqueVi
                   <img
                     src={cover.image_url}
                     alt={`${cover.newspaper} — ${cover.headline}`}
-                    className="w-full h-full object-contain group-hover:scale-[1.03] transition-transform duration-500"
+                    className="w-full h-full object-cover object-top group-hover:scale-[1.03] transition-transform duration-500"
                     loading="lazy"
                   />
                 </div>
@@ -239,6 +242,13 @@ export function KiosqueView({ editions, onNavigate, onSelectArticle }: KiosqueVi
           ))}
         </div>
       </div>
+
+      <ImageLightbox
+        src={lightboxCover?.src || null}
+        alt={lightboxCover?.alt || selectedEdition.title}
+        caption={lightboxCover?.caption}
+        onClose={() => setLightboxCover(null)}
+      />
     </div>
   );
 }

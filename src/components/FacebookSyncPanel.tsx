@@ -546,7 +546,7 @@ export function FacebookSyncPanel({ onSelectArticle }: FacebookSyncPanelProps) {
                       <img
                         src={url}
                         alt={`Photo Facebook ${idx + 1}`}
-                        className="w-full h-full object-contain"
+                        className="w-full h-full object-cover object-center"
                       />
                       {idx === 0 && (
                         <span className="absolute left-1.5 bottom-1.5 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider bg-[#111620]/90 text-white rounded-xs">

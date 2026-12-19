@@ -501,7 +501,7 @@ export function WeekendView({ initialCategory }: WeekendViewProps) {
               <img
                 src="/assets/aistudio/WhatsApp_Image_2026-12-18_at_11.54.17__1__7766deb7.jpeg"
                 alt="Le Temps Week-end N° 24 — Samedi 12 au vendredi 18 décembre 2026"
-                className="w-full h-full object-contain group-hover:scale-[1.02] transition-transform duration-300"
+                className="w-full h-full object-cover object-top group-hover:scale-[1.02] transition-transform duration-300"
               />
             </div>
           </div>

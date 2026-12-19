@@ -243,7 +243,7 @@ export function PaywallView({
               <img
                 src={article.image_url}
                 alt={article.title}
-                className="w-full h-full object-contain object-center"
+                className="w-full h-full object-cover object-center"
               />
             </div>
           )}

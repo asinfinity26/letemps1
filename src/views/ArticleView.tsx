@@ -22,12 +22,14 @@ import {
   Sparkles,
   LogIn,
   CheckCircle2,
-  ExternalLink
+  ExternalLink,
+  Maximize2
 } from 'lucide-react';
 import { Article, RUBRICS, BRAND_ASSETS } from '../data/mockData';
 import { formatDateFr, calculateReadingTime, SINGLE_ARTICLE_PRICE, fcfaToEur, useNewsStore } from '../data/store';
 import { isFacebookHost } from '../data/facebookParser';
 import { MinimalVideoPlayer } from '../components/MinimalVideoPlayer';
+import { ImageLightbox } from '../components/ImageLightbox';
 import { ReadingProgressBar, EditorialReveal } from '../components/EditorialMotion';
 
 interface ArticleViewProps {
@@ -66,6 +68,7 @@ export function ArticleView({
   const [newCommentName, setNewCommentName] = useState(currentUser?.name || guestAccess?.pseudo || '');
   const [newCommentText, setNewCommentText] = useState('');
   const [commentSubmittedBanner, setCommentSubmittedBanner] = useState(false);
+  const [lightboxImage, setLightboxImage] = useState<{ src: string; alt: string; caption?: string } | null>(null);
 
   useEffect(() => {
     const preferredName = currentUser?.name || guestAccess?.pseudo;
@@ -257,18 +260,35 @@ export function ArticleView({
           </div>
         </header>
 
-        {/* Photographie principale */}
+        {/* Photographie principale — recadrage plein cadre + aperçu plein écran au clic */}
         {article.image_url && (
           <figure className="space-y-2">
-            <div className="overflow-hidden bg-[#111620] border border-[#e3e0d6] dark:border-[#232a38] flex items-center justify-center">
+            <button
+              type="button"
+              onClick={() =>
+                setLightboxImage({
+                  src: article.image_url,
+                  alt: article.title,
+                  caption: `${article.title} — Crédit : Direction de l’information / Le Temps`
+                })
+              }
+              data-testid="article-hero-image-btn"
+              className="group relative block w-full aspect-[16/10] sm:aspect-[16/9] overflow-hidden bg-[#111620] border border-[#e3e0d6] dark:border-[#232a38] cursor-zoom-in text-left"
+              title="Cliquer pour afficher l’image en entier"
+            >
               <img
                 src={article.image_url}
                 alt={article.title}
-                className="w-full max-h-[540px] object-contain mx-auto"
+                data-testid="article-hero-image"
+                className="w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-[1.02]"
               />
-            </div>
+              <span className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm bg-black/75 text-white text-[11px] font-sans font-bold uppercase tracking-wider backdrop-blur-sm border border-white/20 opacity-90 group-hover:opacity-100 transition-opacity">
+                <Maximize2 className="w-3.5 h-3.5" />
+                <span>Voir en entier</span>
+              </span>
+            </button>
             <figcaption className="text-[11px] text-[#6e747c] dark:text-slate-400 italic">
-              Fig. — Crédit : Direction de l’information / Le Temps — Abidjan
+              Fig. — Crédit : Direction de l’information / Le Temps — Abidjan · Cliquez sur l’image pour l’agrandir en entier
             </figcaption>
           </figure>
         )}
@@ -322,12 +342,28 @@ export function ArticleView({
                       key={`${imgUrl.slice(0, 32)}_${idx}`}
                       className="overflow-hidden bg-[#111620] border border-[#e3e0d6] dark:border-[#232a38]"
                     >
-                      <img
-                        src={imgUrl}
-                        alt={`${article.title} — Photo ${idx + 2}`}
-                        className="w-full max-h-[360px] object-contain mx-auto"
-                        loading="lazy"
-                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setLightboxImage({
+                            src: imgUrl,
+                            alt: `${article.title} — Photo ${idx + 2}`,
+                            caption: `${article.title} — Photo ${idx + 2}`
+                          })
+                        }
+                        className="group relative block w-full aspect-[4/3] overflow-hidden cursor-zoom-in"
+                        title="Afficher la photo en entier"
+                      >
+                        <img
+                          src={imgUrl}
+                          alt={`${article.title} — Photo ${idx + 2}`}
+                          className="w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-105"
+                          loading="lazy"
+                        />
+                        <span className="absolute bottom-2 right-2 p-1.5 rounded-sm bg-black/70 text-white opacity-85 group-hover:opacity-100 transition-opacity">
+                          <Maximize2 className="w-3.5 h-3.5" />
+                        </span>
+                      </button>
                     </figure>
                   ))}
                 </div>
@@ -551,7 +587,7 @@ export function ArticleView({
                       <img
                         src={rel.image_url}
                         alt={rel.title}
-                        className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-500"
+                        className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500"
                       />
                     </div>
                     <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.12em]">
@@ -573,6 +609,13 @@ export function ArticleView({
           </EditorialReveal>
         )}
       </article>
+
+      <ImageLightbox
+        src={lightboxImage?.src || null}
+        alt={lightboxImage?.alt || article.title}
+        caption={lightboxImage?.caption}
+        onClose={() => setLightboxImage(null)}
+      />
     </>
   );
 }

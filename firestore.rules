@@ -246,8 +246,51 @@ service cloud.firestore {
         data.action is string && data.action.size() >= 1 && data.action.size() <= 240 &&
         data.target is string && data.target.size() >= 1 && data.target.size() <= 240 &&
         data.timestamp is string && data.timestamp.size() <= 64 &&
-        data.type is string && data.type in ['article', 'comment', 'media', 'subscriber', 'category', 'journalist', 'offer', 'payment'] &&
+        data.type is string && data.type in ['article', 'comment', 'media', 'subscriber', 'category', 'journalist', 'offer', 'payment', 'edition', 'video'] &&
         data.createdAt is timestamp;
+    }
+
+    function isValidEdition(data) {
+      return data.keys().hasAll([
+          'id', 'number', 'date', 'title', 'cover_image_url', 'page_count', 'summary'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'number', 'date', 'title', 'cover_image_url', 'pdf_url', 'page_count', 'summary', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.number is int && data.number >= 1 && data.number <= 999999 &&
+        data.date is string && data.date.size() >= 4 && data.date.size() <= 64 &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 200 &&
+        data.cover_image_url is string && data.cover_image_url.size() >= 1 && data.cover_image_url.size() <= 450000 &&
+        (!('pdf_url' in data) || (data.pdf_url is string && data.pdf_url.size() <= 1000)) &&
+        data.page_count is int && data.page_count >= 1 && data.page_count <= 500 &&
+        data.summary is string && data.summary.size() <= 1500 &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidEmissionVideo(data) {
+      return data.keys().hasAll([
+          'id', 'show', 'rubricKey', 'title', 'duration', 'guest', 'date',
+          'views', 'videoId', 'description', 'thumbnail'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'show', 'rubricKey', 'title', 'duration', 'guest', 'date',
+          'publishedAt', 'views', 'videoId', 'description', 'thumbnail', 'source', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.show is string && data.show.size() >= 1 && data.show.size() <= 80 &&
+        data.rubricKey is string && data.rubricKey in ['grand-format', 'cmon-crush', 'tranche-de-vie', 'temps-emploi'] &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 240 &&
+        data.duration is string && data.duration.size() <= 64 &&
+        data.guest is string && data.guest.size() <= 200 &&
+        data.date is string && data.date.size() <= 64 &&
+        (!('publishedAt' in data) || (data.publishedAt is string && data.publishedAt.size() <= 64)) &&
+        data.views is int && data.views >= 0 &&
+        data.videoId is string && data.videoId.size() <= 32 &&
+        data.description is string && data.description.size() <= 1500 &&
+        data.thumbnail is string && data.thumbnail.size() >= 1 && data.thumbnail.size() <= 1000 &&
+        (!('source' in data) || (data.source is string && data.source in ['youtube_rss', 'manual', 'seed'])) &&
+        (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
 
     function isValidStaffMember(data) {
@@ -304,6 +347,24 @@ service cloud.firestore {
       allow create: if isEditorialStaff() && isValidId(mediaId) && isValidMediaItem(incoming()) && incoming().id == mediaId;
       allow update: if isEditorialStaff() && isValidId(mediaId) && isValidMediaItem(incoming()) && incoming().id == existing().id;
       allow delete: if isEditorialStaff() && isValidId(mediaId);
+    }
+
+    // 3b. Editions Kiosque (Public catalog, editorial staff write: Admin + Editor)
+    match /editions/{editionId} {
+      allow get: if isValidId(editionId);
+      allow list: if request.query.limit <= 100 || isEditorialStaff();
+      allow create: if isEditorialStaff() && isValidId(editionId) && isValidEdition(incoming()) && incoming().id == editionId;
+      allow update: if isEditorialStaff() && isValidId(editionId) && isValidEdition(incoming()) && incoming().id == existing().id;
+      allow delete: if isEditorialStaff() && isValidId(editionId);
+    }
+
+    // 3c. Emission Videos RESISTE (Public catalog, editorial staff write: Admin + Editor)
+    match /emission_videos/{videoId} {
+      allow get: if isValidId(videoId);
+      allow list: if request.query.limit <= 100 || isEditorialStaff();
+      allow create: if isEditorialStaff() && isValidId(videoId) && isValidEmissionVideo(incoming()) && incoming().id == videoId;
+      allow update: if isEditorialStaff() && isValidId(videoId) && isValidEmissionVideo(incoming()) && incoming().id == existing().id;
+      allow delete: if isEditorialStaff() && isValidId(videoId);
     }
 
     // 4. Subscription Offers (Public active offers, admin write ONLY)
